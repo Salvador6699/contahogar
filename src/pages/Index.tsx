@@ -20,6 +20,7 @@ import {
 } from "@/lib/calculations";
 import { useMonthFilter } from "@/hooks/useMonthFilter";
 import BalanceCard from "@/components/BalanceCard";
+import SavingsAccountHomePanel from "@/components/SavingsAccountHomePanel";
 import SummaryCards from "@/components/SummaryCards";
 import CategoryBreakdown from "@/components/CategoryBreakdown";
 import TransactionModal from "@/components/TransactionModal";
@@ -455,6 +456,12 @@ const Index = () => {
   );
 
   // Selected account balance
+  const selectedAccountObj =
+    selectedAccount === "total"
+      ? undefined
+      : data.accounts.find((a) => a.id === selectedAccount);
+  const isSavingsAccountSelected = Boolean(selectedAccountObj?.excludeFromTotals);
+
   let balance = totalBalance;
   let projectedBalance = totalProjectedBalance;
   if (selectedAccount !== "total") {
@@ -855,61 +862,70 @@ const Index = () => {
             />
           </div>
 
-          <div className={cn("flex flex-col mb-8", isCompactHome ? "gap-4 lg:gap-6" : "gap-6 lg:gap-8")}>
-            {/* Top Row: Hero Balance */}
-            <div className="w-full">
-              <BalanceCard
-                balance={balance}
-                projectedBalance={projectedBalance}
-                savingsBalance={savingsBalance}
-                compact={isCompactHome}
-                isTotalSelected={selectedAccount === "total"}
-                selectedAccountName={
-                  selectedAccount === "total"
-                    ? undefined
-                    : data.accounts.find((a) => a.id === selectedAccount)?.name
-                }
-                isCurrentMonth={isCurrentMonth}
-                accounts={data.accounts}
-                transactions={data.transactions}
-                budgets={data.budgets}
-                futureConfirmed={futureConfirmed}
-                onJumpToMonth={(monthKey) => setSelectedMonth(monthKey)}
-              />
-            </div>
-
-            <HomeCompactPulse
-              transactions={data.transactions}
-              categories={data.categories}
-              budgets={data.budgets}
+          {isSavingsAccountSelected && selectedAccountObj ? (
+            <SavingsAccountHomePanel
+              account={selectedAccountObj}
+              balance={balance}
               accounts={data.accounts}
-              intramesAlerts={intramesAlerts}
-              monthKey={balanceMonthKey}
-              isCurrentMonth={isCurrentMonth}
-              selectedAccount={selectedAccount}
-              onSelectAccount={setSelectedAccount}
+              transactions={data.transactions}
+              selectedMonthKey={balanceMonthKey}
+              selectedMonthLabel={selectedMonthLabel}
+              compact={isCompactHome}
+              onEditTransaction={handleEditTransaction}
             />
+          ) : (
+            <div className={cn("flex flex-col mb-8", isCompactHome ? "gap-4 lg:gap-6" : "gap-6 lg:gap-8")}>
+              {/* Top Row: Hero Balance */}
+              <div className="w-full">
+                <BalanceCard
+                  balance={balance}
+                  projectedBalance={projectedBalance}
+                  savingsBalance={savingsBalance}
+                  compact={isCompactHome}
+                  isTotalSelected={selectedAccount === "total"}
+                  selectedAccountName={selectedAccountObj?.name}
+                  isCurrentMonth={isCurrentMonth}
+                  accounts={data.accounts}
+                  transactions={data.transactions}
+                  budgets={data.budgets}
+                  futureConfirmed={futureConfirmed}
+                  onJumpToMonth={(monthKey) => setSelectedMonth(monthKey)}
+                />
+              </div>
 
-            {/* Draggable Widgets Area */}
-            <DndContext 
-              sensors={sensors}
-              collisionDetection={closestCenter}
-              onDragEnd={handleDragEnd}
-            >
-              <SortableContext 
-                items={visibleWidgets}
-                strategy={rectSortingStrategy}
+              <HomeCompactPulse
+                transactions={data.transactions}
+                categories={data.categories}
+                budgets={data.budgets}
+                accounts={data.accounts}
+                intramesAlerts={intramesAlerts}
+                monthKey={balanceMonthKey}
+                isCurrentMonth={isCurrentMonth}
+                selectedAccount={selectedAccount}
+                onSelectAccount={setSelectedAccount}
+              />
+
+              {/* Draggable Widgets Area */}
+              <DndContext 
+                sensors={sensors}
+                collisionDetection={closestCenter}
+                onDragEnd={handleDragEnd}
               >
-                <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-start mb-8 pb-24 w-full">
-                  {visibleWidgets.map((id, idx) => (
-                    <SortableWidget key={id} id={id} className={getWidgetSpanClass(id, idx)}>
-                      {WIDGET_COMPONENTS[id]}
-                    </SortableWidget>
-                  ))}
-                </div>
-              </SortableContext>
-            </DndContext>
-          </div>
+                <SortableContext 
+                  items={visibleWidgets}
+                  strategy={rectSortingStrategy}
+                >
+                  <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-start mb-8 pb-24 w-full">
+                    {visibleWidgets.map((id, idx) => (
+                      <SortableWidget key={id} id={id} className={getWidgetSpanClass(id, idx)}>
+                        {WIDGET_COMPONENTS[id]}
+                      </SortableWidget>
+                    ))}
+                  </div>
+                </SortableContext>
+              </DndContext>
+            </div>
+          )}
         </div>
 
         {/* Transaction Modal */}
