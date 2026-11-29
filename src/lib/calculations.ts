@@ -21,9 +21,19 @@ export const calculateBalance = (
 
   // Filter transactions up to end of selected month
   if (upToEndOfMonth) {
+    const now = new Date();
+    const currentMonthKey = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+    const isCurrentOrFutureMonth = upToEndOfMonth >= currentMonthKey;
+
     const [year, month] = upToEndOfMonth.split('-').map(Number);
     const endOfMonth = new Date(year, month, 0, 23, 59, 59, 999); // last day of month
     filteredTransactions = filteredTransactions.filter(t => {
+      // Confirmed (already paid/received) transactions dated in future months have already
+      // moved money in the bank, so when viewing the current (or future) month they must
+      // be reflected in the real available balance.
+      if (isCurrentOrFutureMonth && !t.isPending) {
+        return true;
+      }
       const d = new Date(t.date + 'T23:59:59');
       return d <= endOfMonth;
     });
@@ -75,6 +85,54 @@ export const calculateAccountBalance = (
 ): number => {
   const transactionBalance = calculateBalance(transactions, account.id, includePending, upToEndOfMonth);
   return Number((account.initialBalance + transactionBalance).toFixed(2));
+};
+
+export interface FutureConfirmedSummary {
+  netAmount: number;
+  count: number;
+  months: string[];
+}
+
+/**
+ * Summarizes already-confirmed (non-pending) transactions dated in months
+ * strictly after `referenceMonthKey`, so the UI can explain why the current
+ * real bank balance includes expenses/incomes imputed to upcoming months.
+ */
+export const calculateFutureConfirmedSummary = (
+  transactions: Transaction[],
+  referenceMonthKey: string,
+  accounts?: Account[],
+  selectedAccountId?: string
+): FutureConfirmedSummary => {
+  const excludedIds = new Set(
+    (accounts ?? []).filter((a) => a.excludeFromTotals).map((a) => a.id)
+  );
+
+  let netAmount = 0;
+  let count = 0;
+  const monthSet = new Set<string>();
+
+  for (const t of transactions) {
+    if (t.isPending || t.isIgnored) continue;
+    const txMonth = t.date.substring(0, 7);
+    if (txMonth <= referenceMonthKey) continue;
+
+    if (selectedAccountId) {
+      if (t.accountId !== selectedAccountId) continue;
+    } else if (excludedIds.has(t.accountId)) {
+      continue;
+    }
+
+    netAmount += t.type === 'income' ? t.amount : -t.amount;
+    count += 1;
+    monthSet.add(txMonth);
+  }
+
+  return {
+    netAmount: Number(netAmount.toFixed(2)),
+    count,
+    months: Array.from(monthSet).sort(),
+  };
 };
 
 export const calculateTotalBalance = (

@@ -74,13 +74,14 @@ export function computeDailyBudgetAllowance(params: {
   })
   const projectedMonthEndCapital = Number((realBalance + currentMonthPendingImpact).toFixed(2))
 
-  // 2. Next month fixed provision (excluding user-excluded items)
+  // 2. Next month fixed provision (only pending expenses; already-confirmed ones are already deducted from realBalance)
   const excludedSet = new Set(excludedNextMonthIds)
   const nextMonthProvision = Number(
     transactions
       .filter(
         (t) =>
           t.type === 'expense' &&
+          !!t.isPending &&
           t.date.startsWith(nextMonthKey) &&
           !isTransfer(t.category) &&
           t.amount > 0 &&

@@ -1,7 +1,10 @@
 import { useMemo, useState } from 'react';
 import { useNavigate } from '@tanstack/react-router';
+import { format, parseISO } from 'date-fns';
+import { es } from 'date-fns/locale';
 import {
   ArrowRight,
+  CalendarClock,
   ChevronDown,
   ChevronUp,
   Gauge,
@@ -15,7 +18,7 @@ import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { usePlanning } from '@/hooks/usePlanning';
 import { useRecurringRules } from '@/hooks/useRecurringRules';
-import { formatCurrency } from '@/lib/calculations';
+import { formatCurrency, FutureConfirmedSummary } from '@/lib/calculations';
 import { computeDailyBudgetAllowance } from '@/lib/dailyBudget';
 import { calculateSavingsProvisions } from '@/lib/savingsCalculations';
 import { cn } from '@/lib/utils';
@@ -43,6 +46,8 @@ interface BalanceCardProps {
   accounts?: Account[];
   transactions?: Transaction[];
   budgets?: Budget[];
+  futureConfirmed?: FutureConfirmedSummary;
+  onJumpToMonth?: (monthKey: string) => void;
 }
 
 /**
@@ -60,6 +65,8 @@ const BalanceCard = ({
   accounts,
   transactions,
   budgets,
+  futureConfirmed,
+  onJumpToMonth,
 }: BalanceCardProps) => {
   const navigate = useNavigate();
   const { goals, savingsTimeframe, excludedNextMonthIds, envelopeBalances } = usePlanning();
@@ -257,6 +264,43 @@ const BalanceCard = ({
                 </div>
               </div>
             </div>
+
+            {isCurrentMonth &&
+              futureConfirmed &&
+              Math.abs(futureConfirmed.netAmount) > 0.005 && (
+                <div className="flex items-center">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onJumpToMonth && futureConfirmed.months[0]
+                        ? onJumpToMonth(futureConfirmed.months[0])
+                        : undefined
+                    }
+                    className={cn(
+                      'inline-flex items-center gap-1.5 rounded-full bg-white/10 px-2.5 py-0.5 text-[11px] font-semibold text-white/85 border border-white/15 transition-colors',
+                      onJumpToMonth
+                        ? 'cursor-pointer hover:bg-white/20'
+                        : 'cursor-default'
+                    )}
+                    title="Movimientos ya confirmados con fecha de meses siguientes, ya descontados de tu saldo real"
+                  >
+                    <CalendarClock className="w-3 h-3 text-amber-200 shrink-0" />
+                    <span>
+                      Incluye{' '}
+                      <strong className="font-bold text-white">
+                        {futureConfirmed.netAmount > 0 ? '+' : ''}
+                        {formatCurrency(futureConfirmed.netAmount)}
+                      </strong>{' '}
+                      imputados a{' '}
+                      {futureConfirmed.months.length === 1
+                        ? format(parseISO(`${futureConfirmed.months[0]}-01`), 'MMM', {
+                            locale: es,
+                          }).replace('.', '')
+                        : 'meses siguientes'}
+                    </span>
+                  </button>
+                </div>
+              )}
           </div>
 
           {/* Right Column: Spendable Margin & Daily Allowance (or Non-current month summary) */}

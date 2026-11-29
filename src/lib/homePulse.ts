@@ -381,6 +381,7 @@ export function computeHomeBudgetAnalysis(params: {
   const nextMonthExpenses = transactions.filter(
     (t) =>
       t.type === 'expense' &&
+      !!t.isPending &&
       t.date.startsWith(nextMonthKey) &&
       !isTransfer(t.category) &&
       t.amount > 0 &&

@@ -502,11 +502,13 @@ const BudgetPage = () => {
 
     const nextMonthStr = useMemo(() => format(addMonths(parseISO(activeMonth + "-01"), 1), "yyyy-MM"), [activeMonth]);
 
-    // Todos los gastos previstos del mes siguiente (independiente de t.isIgnored en Inicio)
+    // Todos los gastos previstos (pendientes) del mes siguiente (independiente de t.isIgnored en Inicio;
+    // los ya confirmados ya están descontados del saldo real)
     const nextMonthPlannedExpenses = useMemo(() => {
         return transactions
             .filter(t => 
                 t.type === 'expense' && 
+                !!t.isPending &&
                 t.date.startsWith(nextMonthStr) &&
                 !isTransfer(t.category) &&
                 t.amount > 0

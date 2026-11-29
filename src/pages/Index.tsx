@@ -16,6 +16,7 @@ import {
   calculateSpendingPace,
   calculatePendingImpact,
   calculateIntramesDeficitAlerts,
+  calculateFutureConfirmedSummary,
 } from "@/lib/calculations";
 import { useMonthFilter } from "@/hooks/useMonthFilter";
 import BalanceCard from "@/components/BalanceCard";
@@ -440,6 +441,19 @@ const Index = () => {
     [data.accounts, data.transactions, balanceMonthKey],
   );
 
+  const futureConfirmed = useMemo(
+    () =>
+      isCurrentMonth
+        ? calculateFutureConfirmedSummary(
+            data.transactions,
+            currentMonthKey,
+            data.accounts,
+            selectedAccount === "total" ? undefined : selectedAccount,
+          )
+        : undefined,
+    [isCurrentMonth, data.transactions, currentMonthKey, data.accounts, selectedAccount],
+  );
+
   // Selected account balance
   let balance = totalBalance;
   let projectedBalance = totalProjectedBalance;
@@ -859,6 +873,8 @@ const Index = () => {
                 accounts={data.accounts}
                 transactions={data.transactions}
                 budgets={data.budgets}
+                futureConfirmed={futureConfirmed}
+                onJumpToMonth={(monthKey) => setSelectedMonth(monthKey)}
               />
             </div>
 
