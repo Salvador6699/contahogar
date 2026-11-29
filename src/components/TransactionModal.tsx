@@ -36,6 +36,8 @@ import {
   MessageSquare,
   ChevronDown,
   X,
+  Plus,
+  Check,
 } from "lucide-react";
 import { useScrollOnFocus } from "@/hooks/useScrollOnFocus";
 import { withKeyboardClose, parseAmount } from "@/lib/utils";
@@ -43,6 +45,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Switch } from "@/components/ui/switch";
 import { appToast as toast } from "@/lib/swal";
 import { useAccounts } from "@/hooks/useAccounts";
+import { useCategories } from "@/hooks/useCategories";
 import { useTransactions } from "@/hooks/useTransactions";
 import SplitTransactionModal from "./SplitTransactionModal";
 import { SplitSquareHorizontal } from "lucide-react";
@@ -89,7 +92,13 @@ const TransactionModal = ({
   defaultAccountId = "",
 }: TransactionModalProps) => {
   const { accounts: hookAccounts, isLoading: isAccLoading } = useAccounts();
+  const { addCategory: rqAddCategory } = useCategories();
   const scrollOnFocus = useScrollOnFocus();
+  const [creatingMode, setCreatingMode] = useState<null | "group" | "category">(null);
+  const [newItemName, setNewItemName] = useState("");
+  const [newCategoryParentId, setNewCategoryParentId] = useState<string>("none");
+  const [isCreatingCategory, setIsCreatingCategory] = useState(false);
+  const [createdCategoriesLocal, setCreatedCategoriesLocal] = useState<Category[]>([]);
   const [date, setDate] = useState("");
   const [amount, setAmount] = useState("");
   const [selectedGroupId, setSelectedGroupId] = useState<string>("all");
@@ -208,6 +217,11 @@ const TransactionModal = ({
         return match?.parentId || "all";
       };
 
+      setCreatingMode(null);
+      setNewItemName("");
+      setNewCategoryParentId("none");
+      setCreatedCategoriesLocal([]);
+
       if (editingTransaction) {
         // Editing mode - populate with existing data
         setDate(editingTransaction.date);
@@ -246,8 +260,19 @@ const TransactionModal = ({
     }
   }, [isOpen, editingTransaction, defaultAccountId, type, hookAccounts, isAccLoading]);
 
+  const mergedCategories = React.useMemo(() => {
+    if (createdCategoriesLocal.length === 0) return categories;
+    const existingIds = new Set(
+      categories
+        .filter((c): c is Category => typeof c !== "string")
+        .map((c) => c.id)
+    );
+    const extras = createdCategoriesLocal.filter((c) => !existingIds.has(c.id));
+    return extras.length > 0 ? [...categories, ...extras] : categories;
+  }, [categories, createdCategoriesLocal]);
+
   const availableGroups = React.useMemo(() => {
-    const objCats = categories.filter((c): c is Category => typeof c !== "string");
+    const objCats = mergedCategories.filter((c): c is Category => typeof c !== "string");
     return objCats
       .filter((c) => {
         if (!c.isGroup) return false;
@@ -256,11 +281,11 @@ const TransactionModal = ({
         return k === "income" || k === "financing";
       })
       .sort((a, b) => a.name.localeCompare(b.name));
-  }, [categories, type]);
+  }, [mergedCategories, type]);
 
   const selectableCategories = React.useMemo(() => {
-    const objCats = categories.filter((c): c is Category => typeof c !== "string");
-    return categories.filter((c) => {
+    const objCats = mergedCategories.filter((c): c is Category => typeof c !== "string");
+    return mergedCategories.filter((c) => {
       if (typeof c === "string") return true;
       if (c.isGroup || c.isArchived) return false;
       if (c.kind) {
@@ -276,7 +301,7 @@ const TransactionModal = ({
       }
       return true;
     });
-  }, [categories, type]);
+  }, [mergedCategories, type]);
 
   const filteredSubcategoryNames = React.useMemo(() => {
     const list = selectableCategories
@@ -288,16 +313,114 @@ const TransactionModal = ({
       .map((c) => (typeof c === "string" ? c : c.name))
       .sort((a, b) => a.localeCompare(b));
 
-    // Si estamos editando una transacción cuya categoría está archivada o fuera del filtro actual, conservarla visible
+    // Si estamos editando o acabamos de crear una categoría fuera del filtro actual, conservarla visible
     if (
       category &&
-      !list.some((n) => n.trim().toLowerCase() === category.trim().toLowerCase()) &&
-      selectedGroupId === "all"
+      !list.some((n) => n.trim().toLowerCase() === category.trim().toLowerCase())
     ) {
       return [category, ...list];
     }
     return list;
   }, [selectableCategories, selectedGroupId, category]);
+
+  const openInlineCreator = (mode: "group" | "category") => {
+    setCreatingMode(mode);
+    setNewItemName("");
+    if (mode === "category") {
+      setNewCategoryParentId(selectedGroupId !== "all" ? selectedGroupId : "none");
+    }
+  };
+
+  const handleSaveInlineCategory = async () => {
+    const trimmed = newItemName.trim();
+    if (!trimmed || isCreatingCategory || !creatingMode) return;
+
+    const norm = trimmed.toLowerCase();
+    const objCats = mergedCategories.filter((c): c is Category => typeof c !== "string");
+
+    if (creatingMode === "group") {
+      const existingGroup = objCats.find(
+        (c) => c.isGroup && c.name.trim().toLowerCase() === norm
+      );
+      if (existingGroup) {
+        setSelectedGroupId(existingGroup.id);
+        setCreatingMode("category");
+        setNewItemName("");
+        setNewCategoryParentId(existingGroup.id);
+        toast.info(`El grupo "${existingGroup.name}" ya existe. Seleccionado.`);
+        return;
+      }
+
+      setIsCreatingCategory(true);
+      try {
+        const created = await rqAddCategory({
+          name: trimmed,
+          isGroup: true,
+          kind: type === "expense" ? "expense" : "income",
+          nature: type === "expense" ? "discretionary" : null,
+        });
+        setCreatedCategoriesLocal((prev) => [...prev, created]);
+        setSelectedGroupId(created.id);
+        setNewItemName("");
+        setNewCategoryParentId(created.id);
+        setCreatingMode("category");
+        toast.success(`Grupo "${created.name}" creado. Ahora puedes crear su subcategoría.`);
+      } catch (err: any) {
+        toast.error(err?.message || "No se pudo crear el grupo.");
+      } finally {
+        setIsCreatingCategory(false);
+      }
+      return;
+    }
+
+    // Creating subcategory / category
+    const existingCat = objCats.find(
+      (c) => !c.isGroup && c.name.trim().toLowerCase() === norm
+    );
+    if (existingCat) {
+      setCategory(existingCat.name);
+      if (existingCat.parentId) {
+        setSelectedGroupId(existingCat.parentId);
+      }
+      setCreatingMode(null);
+      setNewItemName("");
+      toast.info(`La categoría "${existingCat.name}" ya existe. Seleccionada.`);
+      return;
+    }
+
+    const parentGroup =
+      newCategoryParentId !== "none"
+        ? objCats.find((c) => c.id === newCategoryParentId)
+        : undefined;
+
+    setIsCreatingCategory(true);
+    try {
+      const created = await rqAddCategory({
+        name: trimmed,
+        isGroup: false,
+        parentId: parentGroup ? parentGroup.id : null,
+        kind: parentGroup?.kind ?? (type === "expense" ? "expense" : "income"),
+        nature:
+          type === "expense"
+            ? (parentGroup?.nature ?? "discretionary")
+            : null,
+      });
+      setCreatedCategoriesLocal((prev) => [...prev, created]);
+      setCategory(created.name);
+      if (parentGroup) {
+        setSelectedGroupId(parentGroup.id);
+      } else {
+        setSelectedGroupId("all");
+      }
+      setCreatingMode(null);
+      setNewItemName("");
+      toast.success(`Categoría "${created.name}" creada y seleccionada.`);
+    } catch (err: any) {
+      toast.error(err?.message || "No se pudo crear la categoría.");
+    } finally {
+      setIsCreatingCategory(false);
+    }
+  };
 
   useEffect(() => {
     const timeoutId = setTimeout(() => {
@@ -606,10 +729,20 @@ const TransactionModal = ({
                   <div className="space-y-3">
                     {availableGroups.length > 0 && (
                       <div className="space-y-1.5">
-                        <Label htmlFor="categoryGroup" className="flex items-center gap-2">
-                          <Tag className="w-4 h-4" />
-                          Grupo (filtro rápido)
-                        </Label>
+                        <div className="flex items-center justify-between gap-2">
+                          <Label htmlFor="categoryGroup" className="flex items-center gap-2">
+                            <Tag className="w-4 h-4" />
+                            Grupo (filtro rápido)
+                          </Label>
+                          <button
+                            type="button"
+                            onClick={() => openInlineCreator("group")}
+                            className="inline-flex items-center gap-1 text-[11px] font-bold text-primary hover:underline px-2 py-0.5 rounded-md bg-primary/10 transition-colors cursor-pointer"
+                          >
+                            <Plus className="w-3 h-3" />
+                            Nuevo grupo
+                          </button>
+                        </div>
                         <Select
                           value={selectedGroupId}
                           onValueChange={(val) => {
@@ -648,15 +781,37 @@ const TransactionModal = ({
                     )}
 
                     <div className="space-y-1.5">
-                      <Label htmlFor="categorySelect" className="flex items-center gap-2">
-                        <Tag className="w-4 h-4" />
-                        {availableGroups.length > 0 ? "Subcategoría" : "Categoría"}
-                      </Label>
+                      <div className="flex items-center justify-between gap-2">
+                        <Label htmlFor="categorySelect" className="flex items-center gap-2">
+                          <Tag className="w-4 h-4" />
+                          {availableGroups.length > 0 ? "Subcategoría" : "Categoría"}
+                        </Label>
+                        <div className="flex items-center gap-1.5">
+                          {availableGroups.length === 0 && (
+                            <button
+                              type="button"
+                              onClick={() => openInlineCreator("group")}
+                              className="inline-flex items-center gap-1 text-[11px] font-bold text-muted-foreground hover:text-primary px-2 py-0.5 rounded-md bg-muted transition-colors cursor-pointer"
+                            >
+                              <Plus className="w-3 h-3" />
+                              Grupo
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => openInlineCreator("category")}
+                            className="inline-flex items-center gap-1 text-[11px] font-bold text-primary hover:underline px-2 py-0.5 rounded-md bg-primary/10 transition-colors cursor-pointer"
+                          >
+                            <Plus className="w-3 h-3" />
+                            Nueva
+                          </button>
+                        </div>
+                      </div>
                       <Select
                         value={category}
                         onValueChange={(val) => {
                           setCategory(val);
-                          const objCats = categories.filter((c): c is Category => typeof c !== "string");
+                          const objCats = mergedCategories.filter((c): c is Category => typeof c !== "string");
                           const matched = objCats.find(
                             (c) => !c.isGroup && c.name.trim().toLowerCase() === val.trim().toLowerCase()
                           );
@@ -677,6 +832,86 @@ const TransactionModal = ({
                         </SelectContent>
                       </Select>
                     </div>
+
+                    {creatingMode && (
+                      <div className="p-3 rounded-xl border border-primary/30 bg-primary/5 space-y-2.5 animate-in fade-in zoom-in-95 duration-150">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-xs font-bold text-primary">
+                            {creatingMode === "group"
+                              ? "Crear nuevo grupo"
+                              : availableGroups.length > 0
+                                ? "Crear nueva subcategoría"
+                                : "Crear nueva categoría"}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setCreatingMode(null);
+                              setNewItemName("");
+                            }}
+                            className="text-muted-foreground hover:text-foreground p-0.5 rounded cursor-pointer"
+                            aria-label="Cerrar"
+                          >
+                            <X className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+
+                        {creatingMode === "category" && availableGroups.length > 0 && (
+                          <Select
+                            value={newCategoryParentId}
+                            onValueChange={setNewCategoryParentId}
+                          >
+                            <SelectTrigger className="w-full h-9 rounded-lg text-xs bg-background">
+                              <SelectValue placeholder="Grupo padre (opcional)" />
+                            </SelectTrigger>
+                            <SelectContent className="max-h-56">
+                              <SelectItem value="none">Sin grupo</SelectItem>
+                              {availableGroups.map((g) => (
+                                <SelectItem key={g.id} value={g.id}>
+                                  {g.name}
+                                </SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
+                        )}
+
+                        <div className="flex items-center gap-2">
+                          <Input
+                            type="text"
+                            value={newItemName}
+                            onChange={(e) => setNewItemName(e.target.value)}
+                            onKeyDown={(e) => {
+                              if (e.key === "Enter") {
+                                e.preventDefault();
+                                handleSaveInlineCategory();
+                              } else if (e.key === "Escape") {
+                                e.preventDefault();
+                                setCreatingMode(null);
+                                setNewItemName("");
+                              }
+                            }}
+                            placeholder={
+                              creatingMode === "group"
+                                ? "Ej: Mascotas, Formación..."
+                                : "Ej: Óptica, Veterinario..."
+                            }
+                            className="h-9 text-sm bg-background flex-1"
+                            autoFocus
+                            onFocus={scrollOnFocus}
+                          />
+                          <Button
+                            type="button"
+                            size="sm"
+                            disabled={!newItemName.trim() || isCreatingCategory}
+                            onClick={handleSaveInlineCategory}
+                            className="h-9 px-3 rounded-lg gap-1 font-bold shrink-0"
+                          >
+                            <Check className="w-3.5 h-3.5" />
+                            <span>{isCreatingCategory ? "..." : "Crear"}</span>
+                          </Button>
+                        </div>
+                      </div>
+                    )}
                   </div>
 
                   <div className="space-y-2">
