@@ -1,6 +1,6 @@
 import { useState, useEffect, useMemo } from 'react';
 import { useNavigate } from '@tanstack/react-router';
-import { Scale, AlertCircle, CheckCircle, TrendingDown, TrendingUp, Plus, Minus, Trash2, Save, Building2, Banknote } from 'lucide-react';
+import { Scale, AlertCircle, CheckCircle, TrendingDown, TrendingUp, Plus, Minus, Trash2, Save, Building2, Banknote, Sparkles } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -13,7 +13,6 @@ import { useAccounts } from '@/hooks/useAccounts';
 import { useTransactions } from '@/hooks/useTransactions';
 import { useCategories } from '@/hooks/useCategories';
 import { useScrollOnFocus } from '@/hooks/useScrollOnFocus';
-import { useFeatureFlags } from '@/hooks/useFeatureFlags';
 import { SmartReconcilePanel } from '@/components/SmartReconcilePanel';
 import { HistoryTemplateSuggestion } from '@/lib/smartReconcile';
 import { withKeyboardClose, parseAmount } from '@/lib/utils';
@@ -29,8 +28,7 @@ interface Adjustment {
 const ComparisonPage = () => {
     const navigate = useNavigate();
     const scrollOnFocus = useScrollOnFocus();
-    const { flags } = useFeatureFlags();
-    const isSmartReconcile = flags.exp_smart_reconcile;
+    const [showSmartReconcile, setShowSmartReconcile] = useState(false);
     const { accounts, isLoading: isAccLoading } = useAccounts();
     const { transactions, addTransaction: rqAddTransaction, updateTransaction: rqUpdateTransaction, isLoading: isTxLoading } = useTransactions();
     const { categories, isLoading: isCatLoading } = useCategories();
@@ -51,6 +49,10 @@ const ComparisonPage = () => {
             setActiveAccountId(accounts[0].id);
         }
     }, [accounts, activeAccountId]);
+
+    useEffect(() => {
+        setShowSmartReconcile(false);
+    }, [activeAccountId]);
 
     useEffect(() => {
         const newRealBalances: Record<string, string> = {};
@@ -127,9 +129,7 @@ const ComparisonPage = () => {
             });
         });
 
-        const stagedToConfirm = isSmartReconcile
-            ? Object.values(stagedPending).flat()
-            : [];
+        const stagedToConfirm = Object.values(stagedPending).flat();
 
         if (allAdjustments.length > 0 || stagedToConfirm.length > 0) {
             for (const tx of stagedToConfirm) {
@@ -180,7 +180,7 @@ const ComparisonPage = () => {
         return adj.type === 'income' ? sum + adj.amount : sum - adj.amount;
     }, 0);
 
-    const activeStagedPending = isSmartReconcile ? (stagedPending[activeAccountId] || []) : [];
+    const activeStagedPending = stagedPending[activeAccountId] || [];
     const pendingConfirmImpact = activeStagedPending.reduce((sum, tx) => {
         return tx.type === 'income' ? sum + tx.amount : sum - tx.amount;
     }, 0);
@@ -193,21 +193,19 @@ const ComparisonPage = () => {
     // Check if all accounts are balanced
     const allAccountBalances = accounts.map(account => {
         const adj = (adjustments[account.id] || []).reduce((s, a) => a.type === 'income' ? s + a.amount : s - a.amount, 0);
-        const pend = isSmartReconcile
-            ? (stagedPending[account.id] || []).reduce((s, t) => t.type === 'income' ? s + t.amount : s - t.amount, 0)
-            : 0;
+        const pend = (stagedPending[account.id] || []).reduce((s, t) => t.type === 'income' ? s + t.amount : s - t.amount, 0);
         const balance = calculateAccountBalance(account, transactions);
         const real = parseAmount(realBalances[account.id] || '0');
         return {
             accountId: account.id,
             isBalanced: realBalances[account.id] !== '' && Math.abs(real - (balance + adj + pend)) < 0.01,
-            hasAdjustments: (adjustments[account.id] || []).length > 0 || (isSmartReconcile && (stagedPending[account.id] || []).length > 0),
+            hasAdjustments: (adjustments[account.id] || []).length > 0 || (stagedPending[account.id] || []).length > 0,
         };
     });
 
     const hasAnyAdjustments =
         Object.values(adjustments).some(adj => adj.length > 0) ||
-        (isSmartReconcile && Object.values(stagedPending).some(list => list.length > 0));
+        Object.values(stagedPending).some(list => list.length > 0);
     const atLeastOneBalanced = allAccountBalances.some(ab => ab.isBalanced && ab.hasAdjustments);
 
     if (isAccLoading || isTxLoading || isCatLoading) {
@@ -275,30 +273,56 @@ const ComparisonPage = () => {
                                     : 'bg-income/5 border-income/20'
                                     }`}>
                                     {hasDifference ? (
-                                        <div className="flex items-center gap-3">
-                                            <div className={`p-2 rounded-full ${difference > 0 ? 'bg-income/10' : 'bg-expense/10'}`}>
-                                                {difference > 0 ? (
-                                                    <TrendingUp className="w-6 h-6 text-income" />
-                                                ) : (
-                                                    <TrendingDown className="w-6 h-6 text-expense" />
-                                                )}
+                                        <div className="flex items-center justify-between gap-3 flex-wrap">
+                                            <div className="flex items-center gap-3">
+                                                <div className={`p-2 rounded-full ${difference > 0 ? 'bg-income/10' : 'bg-expense/10'}`}>
+                                                    {difference > 0 ? (
+                                                        <TrendingUp className="w-6 h-6 text-income" />
+                                                    ) : (
+                                                        <TrendingDown className="w-6 h-6 text-expense" />
+                                                    )}
+                                                </div>
+                                                <div>
+                                                    <p className="text-sm font-medium">Hay una diferencia de {formatCurrency(Math.abs(difference))}</p>
+                                                    <p className="text-xs text-muted-foreground">
+                                                        {difference > 0 ? 'Debes añadir ingresos para cuadrar.' : 'Debes añadir gastos para cuadrar.'}
+                                                    </p>
+                                                </div>
                                             </div>
-                                            <div>
-                                                <p className="text-sm font-medium">Hay una diferencia de {formatCurrency(Math.abs(difference))}</p>
-                                                <p className="text-xs text-muted-foreground">
-                                                    {difference > 0 ? 'Debes añadir ingresos para cuadrar.' : 'Debes añadir gastos para cuadrar.'}
-                                                </p>
-                                            </div>
+                                            <Button
+                                                type="button"
+                                                variant={showSmartReconcile ? "secondary" : "outline"}
+                                                size="sm"
+                                                onClick={() => setShowSmartReconcile((prev) => !prev)}
+                                                className="h-9 rounded-xl text-xs font-bold gap-1.5 border-primary/30 text-primary hover:bg-primary/10 shrink-0"
+                                            >
+                                                <Sparkles className="w-3.5 h-3.5" />
+                                                <span>{showSmartReconcile ? "Ocultar sugerencias" : "Conciliación inteligente"}</span>
+                                            </Button>
                                         </div>
                                     ) : (
-                                        <div className="flex items-center gap-3">
-                                            <div className="p-2 bg-income/10 rounded-full">
-                                                <CheckCircle className="w-6 h-6 text-income" />
+                                        <div className="flex items-center justify-between gap-3 flex-wrap">
+                                            <div className="flex items-center gap-3">
+                                                <div className="p-2 bg-income/10 rounded-full">
+                                                    <CheckCircle className="w-6 h-6 text-income" />
+                                                </div>
+                                                <div>
+                                                    <p className="text-sm font-bold text-income italic">¡Saldo perfectamente cuadrado!</p>
+                                                    <p className="text-xs text-muted-foreground">No necesitas más ajustes para esta cuenta.</p>
+                                                </div>
                                             </div>
-                                            <div>
-                                                <p className="text-sm font-bold text-income italic">¡Saldo perfectamente cuadrado!</p>
-                                                <p className="text-xs text-muted-foreground">No necesitas más ajustes para esta cuenta.</p>
-                                            </div>
+                                            {activeStagedPending.length > 0 && (
+                                                <Button
+                                                    type="button"
+                                                    variant="ghost"
+                                                    size="sm"
+                                                    onClick={() => setShowSmartReconcile((prev) => !prev)}
+                                                    className="h-8 rounded-xl text-xs font-bold gap-1.5 text-muted-foreground shrink-0"
+                                                >
+                                                    <Sparkles className="w-3.5 h-3.5" />
+                                                    <span>{showSmartReconcile ? "Ocultar sugerencias" : `Ver pendientes (${activeStagedPending.length})`}</span>
+                                                </Button>
+                                            )}
                                         </div>
                                     )}
                                 </div>
@@ -306,8 +330,8 @@ const ComparisonPage = () => {
                         </CardContent>
                     </Card>
 
-                    {/* Experimental Smart Reconcile Panel */}
-                    {isSmartReconcile && activeAccountId && (
+                    {/* On-demand Smart Reconcile Panel */}
+                    {showSmartReconcile && activeAccountId && (
                         <SmartReconcilePanel
                             transactions={transactions}
                             accountId={activeAccountId}

@@ -85,14 +85,11 @@ import { CategoryMigrationDialog } from "@/components/CategoryMigrationDialog";
 import { TagManager } from "@/components/TagManager";
 import { useAccounts } from "@/hooks/useAccounts";
 import { useCategories } from "@/hooks/useCategories";
-import { useFeatureFlags } from "@/hooks/useFeatureFlags";
-import { FEATURE_FLAG_DEFINITIONS } from "@/lib/featureFlags";
 import { Badge } from "@/components/ui/badge";
 
 const SettingsPage = () => {
   const { setTheme } = useTheme();
   const [searchParams] = useSearchParams();
-  const { flags, toggleFlag, resetAll: resetFeatureFlags } = useFeatureFlags();
 
   const [activeTab, setActiveTab] = useState<
     "cuentas" | "categorias" | "etiquetas" | "notificaciones" | "apariencia"
@@ -943,71 +940,6 @@ const SettingsPage = () => {
                     <Icons.ExternalLink className="w-4 h-4 mr-2" />
                     Abrir vista simple
                   </Button>
-                </CardContent>
-              </Card>
-
-              <Card className="border-none shadow-sm bg-card/50 backdrop-blur-sm">
-                <CardHeader>
-                  <div className="flex items-center justify-between gap-2 flex-wrap">
-                    <CardTitle className="flex items-center gap-2 text-lg">
-                      <Icons.FlaskConical className="w-5 h-5 text-primary" />
-                      Laboratorio (Experimental)
-                    </CardTitle>
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      onClick={() => {
-                        resetFeatureFlags();
-                        toast.success("Experimentos restablecidos");
-                      }}
-                      className="h-8 text-xs text-muted-foreground"
-                    >
-                      Restablecer todo
-                    </Button>
-                  </div>
-                  <CardDescription>
-                    Activa o desactiva funciones en prueba. Solo afectan a este dispositivo y puedes revertirlas al instante sin tocar tus datos.
-                  </CardDescription>
-                </CardHeader>
-                <CardContent className="space-y-3">
-                  {FEATURE_FLAG_DEFINITIONS.map((def) => {
-                    const enabled = Boolean(flags[def.key]);
-                    return (
-                      <div
-                        key={def.key}
-                        className="flex items-start justify-between gap-4 p-4 rounded-2xl border border-border/50 bg-background/60"
-                      >
-                        <div className="space-y-1 min-w-0">
-                          <div className="flex items-center gap-2 flex-wrap">
-                            <span className="font-bold text-sm">{def.label}</span>
-                            <Badge variant="secondary" className="text-[10px]">
-                              {def.risk}
-                            </Badge>
-                            {enabled && (
-                              <Badge className="text-[10px] bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30">
-                                Activo
-                              </Badge>
-                            )}
-                          </div>
-                          <p className="text-xs text-muted-foreground leading-relaxed">
-                            {def.description}
-                          </p>
-                        </div>
-                        <Switch
-                          checked={enabled}
-                          onCheckedChange={(checked) => {
-                            toggleFlag(def.key, checked);
-                            toast.success(
-                              checked
-                                ? `${def.label} activado`
-                                : `${def.label} desactivado`
-                            );
-                          }}
-                          aria-label={def.label}
-                        />
-                      </div>
-                    );
-                  })}
                 </CardContent>
               </Card>
             </div>

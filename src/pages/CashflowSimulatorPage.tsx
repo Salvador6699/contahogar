@@ -47,7 +47,6 @@ import {
 } from '@/components/ui/select'
 import { useAccounts } from '@/hooks/useAccounts'
 import { useTransactions } from '@/hooks/useTransactions'
-import { useFeatureFlags } from '@/hooks/useFeatureFlags'
 import { formatCurrency } from '@/lib/calculations'
 import {
   buildCashflowSimulation,
@@ -59,7 +58,6 @@ const WEEKDAYS = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom']
 
 export default function CashflowSimulatorPage() {
   const navigate = useNavigate()
-  const { flags, toggleFlag } = useFeatureFlags()
   const { accounts, isLoading: accLoading } = useAccounts()
   const { transactions, isLoading: txLoading } = useTransactions()
 
@@ -137,32 +135,6 @@ export default function CashflowSimulatorPage() {
     setSimEvents((prev) => [...prev, next])
     setEvName('')
     setEvAmount('')
-  }
-
-  if (!flags.exp_cashflow_lab) {
-    return (
-      <div className="w-full max-w-2xl mx-auto px-4 py-12">
-        <Card className="border-dashed">
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2">
-              <FlaskConical className="w-5 h-5 text-primary" />
-              Experimento desactivado
-            </CardTitle>
-            <CardDescription>
-              El Calendario de flujo de caja y Simulador "¿Qué pasa si...?" está apagado en Laboratorio.
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="flex flex-wrap gap-3">
-            <Button onClick={() => toggleFlag('exp_cashflow_lab', true)}>
-              Activar ahora
-            </Button>
-            <Button variant="outline" onClick={() => navigate({ to: '/' } as any)}>
-              Volver a Inicio
-            </Button>
-          </CardContent>
-        </Card>
-      </div>
-    )
   }
 
   if (accLoading || txLoading) {

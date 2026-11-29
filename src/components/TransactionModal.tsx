@@ -50,6 +50,7 @@ import { useTransactions } from "@/hooks/useTransactions";
 import SplitTransactionModal from "./SplitTransactionModal";
 import { SplitSquareHorizontal } from "lucide-react";
 import { SmartTagInput } from "./SmartTagInput";
+import { VoiceButton, VoiceTransactionResult } from "./VoiceButton";
 import {
   computeTagStats,
   extractTransactionTags,
@@ -584,6 +585,32 @@ const TransactionModal = ({
     handleClose(); // Cerramos el modal principal
   };
 
+  const handleVoiceFill = (result: VoiceTransactionResult) => {
+    if (result.accountId) {
+      setAccountId(result.accountId);
+    }
+    if (result.amount > 0) {
+      setAmount(result.amount.toString());
+    }
+    if (result.category) {
+      setCategory(result.category);
+      const objCats = mergedCategories.filter((c): c is Category => typeof c !== "string");
+      const matched = objCats.find(
+        (c) => !c.isGroup && c.name.trim().toLowerCase() === result.category.trim().toLowerCase()
+      );
+      if (matched?.parentId && availableGroups.some((g) => g.id === matched.parentId)) {
+        setSelectedGroupId(matched.parentId);
+      } else {
+        setSelectedGroupId("all");
+      }
+    }
+    if (result.description) {
+      setDescription(result.description);
+    }
+    setStep("form");
+    toast.success(`Voz: "${result.rawTranscript}"`);
+  };
+
   const title = editingTransaction
     ? type === "expense"
       ? "Editar Gasto"
@@ -600,11 +627,20 @@ const TransactionModal = ({
     <ResponsiveDialog open={isOpen} onOpenChange={handleClose}>
       <ResponsiveDialogContent hideCloseButton={true} className="sm:max-w-[800px] w-full">
         {step === "account" ? (
-          <div className="py-6 space-y-6">
-            <p className="text-center text-muted-foreground text-lg font-medium">
-              ¿En qué cuenta quieres registrar este{" "}
-              {type === "expense" ? "gasto" : "ingreso"}?
-            </p>
+          <div className="py-4 sm:py-6 space-y-6">
+            <div className="flex items-center justify-between gap-3">
+              <div className="w-[74px] hidden sm:block" aria-hidden="true" />
+              <p className="text-center text-muted-foreground text-base sm:text-lg font-medium flex-1">
+                ¿En qué cuenta quieres registrar este{" "}
+                {type === "expense" ? "gasto" : "ingreso"}?
+              </p>
+              <VoiceButton
+                accounts={accounts}
+                categories={selectableCategories}
+                transactionType={type}
+                onResult={handleVoiceFill}
+              />
+            </div>
             <div className="grid grid-cols-2 gap-4">
               {accounts.map((acc) => (
                 <button
@@ -657,8 +693,16 @@ const TransactionModal = ({
             onSubmit={handleSubmit}
             className="flex flex-col gap-6"
           >
-            <div>
+            <div className="flex items-center justify-between gap-3">
               <h2 className="text-2xl font-bold">{title}</h2>
+              {!editingTransaction && (
+                <VoiceButton
+                  accounts={accounts}
+                  categories={selectableCategories}
+                  transactionType={type}
+                  onResult={handleVoiceFill}
+                />
+              )}
             </div>
 
             {accounts.length > 1 && (

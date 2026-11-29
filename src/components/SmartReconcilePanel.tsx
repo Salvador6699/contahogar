@@ -90,9 +90,6 @@ export function SmartReconcilePanel({
               <Sparkles className="w-4 h-4" />
             </div>
             <span>Conciliación Inteligente</span>
-            <Badge variant="outline" className="text-[10px] font-bold">
-              Laboratorio
-            </Badge>
           </CardTitle>
 
           {realBalanceEntered && hasDifference && (

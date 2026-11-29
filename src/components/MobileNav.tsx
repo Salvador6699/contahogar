@@ -50,8 +50,6 @@ import {
 import { Button } from '@/components/ui/button'
 import { useFavorites } from '@/hooks/useFavorites'
 import { useCategories } from '@/hooks/useCategories'
-import { useFeatureFlags } from '@/hooks/useFeatureFlags'
-import { getNavPillars, findActivePillar, NavPillar } from '@/lib/navigationV2'
 import { calculateCategorySummaries } from '@/lib/calculations'
 import { FavoriteExpense, Category } from '@/types/finance'
 import { format } from 'date-fns'
@@ -62,35 +60,12 @@ const MobileNav = () => {
 
   const { favorites } = useFavorites()
   const { categories } = useCategories()
-  const { flags } = useFeatureFlags()
 
-  const [openDesktopPillar, setOpenDesktopPillar] = useState<NavPillar['id'] | null>(null)
-  const [activeSheetPillarId, setActiveSheetPillarId] = useState<NavPillar['id'] | null>(null)
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false)
 
-  const pillars = useMemo(
-    () => getNavPillars(flags.exp_cashflow_lab),
-    [flags.exp_cashflow_lab]
-  )
-  const activePillar = useMemo(
-    () => findActivePillar(location.pathname, pillars),
-    [location.pathname, pillars]
-  )
-
   useEffect(() => {
-    setOpenDesktopPillar(null)
-    setActiveSheetPillarId(null)
     setIsMobileMenuOpen(false)
   }, [location.pathname])
-
-  useEffect(() => {
-    if (!openDesktopPillar) return
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setOpenDesktopPillar(null)
-    }
-    window.addEventListener('keydown', onKeyDown)
-    return () => window.removeEventListener('keydown', onKeyDown)
-  }, [openDesktopPillar])
 
   interface NavItem {
     icon: any
@@ -113,9 +88,7 @@ const MobileNav = () => {
     { icon: PiggyBank, label: 'Presupuestos', path: '/presupuestos' },
     { icon: Target, label: 'Ahorros', path: '/ahorros' },
     { icon: Repeat, label: 'Fijos y Préstamos', path: '/gastos-fijos' },
-    ...(flags.exp_cashflow_lab
-      ? [{ icon: Calendar, label: 'Simulador', path: '/simulador' }]
-      : []),
+    { icon: Calendar, label: 'Simulador', path: '/simulador' },
     { icon: History, label: 'Historial', path: '/historial' },
     { icon: TrendingUp, label: 'Evolución', path: '/evolucion' },
     { icon: Zap, label: 'Botones Rápidos', path: '/favorites' },
@@ -315,8 +288,6 @@ const MobileNav = () => {
     </Drawer>
   )
 
-  const mobileSheetPillar = pillars.find((p) => p.id === activeSheetPillarId) ?? null
-
   return (
     <>
       {/* MOBILE HEADER (Only visible on small screens) */}
@@ -327,17 +298,15 @@ const MobileNav = () => {
             {title}
           </h2>
         </div>
-        {!flags.exp_nav_v2 && (
-          <button
-            type="button"
-            onClick={() => setIsMobileMenuOpen(true)}
-            aria-label="Abrir menú"
-            className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-muted/60 hover:bg-muted text-foreground/80 text-xs font-bold transition-colors active:scale-95"
-          >
-            <Menu className="w-4 h-4" />
-            <span>Menú</span>
-          </button>
-        )}
+        <button
+          type="button"
+          onClick={() => setIsMobileMenuOpen(true)}
+          aria-label="Abrir menú"
+          className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-muted/60 hover:bg-muted text-foreground/80 text-xs font-bold transition-colors active:scale-95"
+        >
+          <Menu className="w-4 h-4" />
+          <span>Menú</span>
+        </button>
       </header>
 
       {/* DESKTOP TOP NAVIGATION (Hidden on mobile) */}
@@ -354,307 +323,64 @@ const MobileNav = () => {
         </div>
 
         {/* Main Navigation */}
-        {flags.exp_nav_v2 ? (
-          <nav className="flex items-center gap-1.5 relative">
-            {openDesktopPillar && (
-              <div
-                className="fixed inset-0 z-40"
-                onClick={() => setOpenDesktopPillar(null)}
-                aria-hidden="true"
-              />
-            )}
-            {pillars.map((pillar) => {
-              const isCurrentPillar = activePillar?.id === pillar.id
-              const isOpen = openDesktopPillar === pillar.id
-
-              if (pillar.path) {
-                return (
-                  <button
-                    key={pillar.id}
-                    type="button"
-                    onClick={() => {
-                      setOpenDesktopPillar(null)
-                      navigate({ to: pillar.path } as any)
-                    }}
-                    className={cn(
-                      'relative z-50 px-2.5 xl:px-4 py-2 xl:py-2.5 rounded-xl font-bold transition-all duration-300 flex items-center gap-1.5 xl:gap-2 text-xs xl:text-sm whitespace-nowrap shrink-0',
-                      isCurrentPillar
-                        ? 'bg-primary text-primary-foreground shadow-md'
-                        : 'text-muted-foreground hover:bg-muted hover:text-foreground'
-                    )}
-                  >
-                    <pillar.icon className="w-4 h-4" />
-                    {pillar.label}
-                  </button>
-                )
-              }
-
-              return (
-                <div key={pillar.id} className="relative z-50">
-                  <button
-                    type="button"
-                    aria-expanded={isOpen}
-                    onClick={() =>
-                      setOpenDesktopPillar((prev) => (prev === pillar.id ? null : pillar.id))
-                    }
-                    className={cn(
-                      'px-2.5 xl:px-4 py-2 xl:py-2.5 rounded-xl font-bold transition-all duration-300 flex items-center gap-1.5 xl:gap-2 text-xs xl:text-sm whitespace-nowrap shrink-0',
-                      isCurrentPillar
-                        ? 'bg-primary text-primary-foreground shadow-md'
-                        : isOpen
-                          ? 'bg-muted text-foreground'
-                          : 'text-muted-foreground hover:bg-muted hover:text-foreground'
-                    )}
-                  >
-                    <pillar.icon className="w-4 h-4" />
-                    {pillar.label}
-                    <ChevronDown
-                      className={cn(
-                        'w-3 h-3 opacity-70 transition-transform duration-200',
-                        isOpen && 'rotate-180'
-                      )}
-                    />
-                  </button>
-                  {isOpen && (
-                    <div className="absolute top-full left-0 pt-2 w-64 z-50">
-                      <div className="bg-background/95 backdrop-blur-xl border border-border/50 rounded-2xl shadow-2xl p-2 grid gap-1">
-                        {pillar.items.map((item) => {
-                          const active = isActive(item.path, item.exact)
-                          return (
-                            <button
-                              key={item.path}
-                              type="button"
-                              onClick={() => {
-                                setOpenDesktopPillar(null)
-                                navigate({ to: item.path } as any)
-                              }}
-                              className={cn(
-                                'flex items-start gap-3 px-3 py-2.5 rounded-xl text-left transition-all',
-                                active
-                                  ? 'bg-primary/10 text-primary'
-                                  : 'hover:bg-muted text-foreground/90'
-                              )}
-                            >
-                              <item.icon className="w-4 h-4 mt-0.5 shrink-0" />
-                              <div className="min-w-0">
-                                <div className="text-sm font-bold leading-tight">{item.label}</div>
-                                {item.description && (
-                                  <div className="text-[11px] text-muted-foreground leading-snug mt-0.5">
-                                    {item.description}
-                                  </div>
-                                )}
-                              </div>
-                            </button>
-                          )
-                        })}
-                      </div>
-                    </div>
-                  )}
-                </div>
-              )
-            })}
-          </nav>
-        ) : (
-          <nav className="flex items-center gap-1 xl:gap-1.5 min-w-0">
-            {primaryNavItems.map((item) => {
-              const active = isActive(item.path, item.exact)
-              return (
-                <button
-                  key={item.path}
-                  onClick={() => navigate({ to: item.path } as any)}
-                  className={cn(
-                    'px-2.5 xl:px-4 py-2 xl:py-2.5 rounded-xl font-bold transition-all duration-300 flex items-center gap-1.5 xl:gap-2 text-xs xl:text-sm whitespace-nowrap shrink-0',
-                    active
-                      ? 'bg-primary text-primary-foreground shadow-md'
-                      : 'text-muted-foreground hover:bg-muted hover:text-foreground'
-                  )}
-                >
-                  <item.icon className="w-4 h-4 shrink-0" />
-                  {item.label}
-                </button>
-              )
-            })}
-
-            {/* Desktop "Más" Dropdown */}
-            <div className="relative group/more shrink-0">
-              <button className="px-2.5 xl:px-4 py-2 xl:py-2.5 rounded-xl font-bold transition-all duration-300 flex items-center gap-1.5 xl:gap-2 text-xs xl:text-sm whitespace-nowrap text-muted-foreground hover:bg-muted hover:text-foreground">
-                <MoreHorizontal className="w-4 h-4 shrink-0" />
-                Más
-                <ChevronDown className="w-3 h-3 opacity-50 group-hover/more:rotate-180 transition-transform" />
+        <nav className="flex items-center gap-1 xl:gap-1.5 min-w-0">
+          {primaryNavItems.map((item) => {
+            const active = isActive(item.path, item.exact)
+            return (
+              <button
+                key={item.path}
+                onClick={() => navigate({ to: item.path } as any)}
+                className={cn(
+                  'px-2.5 xl:px-4 py-2 xl:py-2.5 rounded-xl font-bold transition-all duration-300 flex items-center gap-1.5 xl:gap-2 text-xs xl:text-sm whitespace-nowrap shrink-0',
+                  active
+                    ? 'bg-primary text-primary-foreground shadow-md'
+                    : 'text-muted-foreground hover:bg-muted hover:text-foreground'
+                )}
+              >
+                <item.icon className="w-4 h-4 shrink-0" />
+                {item.label}
               </button>
-              <div className="absolute top-full left-0 pt-2 w-56 z-50 opacity-0 translate-y-2 pointer-events-none group-hover/more:opacity-100 group-hover/more:translate-y-0 group-hover/more:pointer-events-auto transition-all duration-300">
-                <div className="bg-background/95 backdrop-blur-xl border border-border/50 rounded-2xl shadow-2xl p-2 grid gap-1">
-                  {secondaryNavItems.map((item) => {
-                    const active = isActive(item.path, item.exact)
-                    return (
-                      <button
-                        key={item.path}
-                        onClick={() => navigate({ to: item.path } as any)}
-                        className={cn(
-                          'flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-bold transition-all text-left',
-                          active
-                            ? 'bg-primary/10 text-primary'
-                            : 'hover:bg-muted text-muted-foreground hover:text-foreground'
-                        )}
-                      >
-                        <item.icon className="w-4 h-4" />
-                        {item.label}
-                      </button>
-                    )
-                  })}
-                </div>
+            )
+          })}
+
+          {/* Desktop "Más" Dropdown */}
+          <div className="relative group/more shrink-0">
+            <button className="px-2.5 xl:px-4 py-2 xl:py-2.5 rounded-xl font-bold transition-all duration-300 flex items-center gap-1.5 xl:gap-2 text-xs xl:text-sm whitespace-nowrap text-muted-foreground hover:bg-muted hover:text-foreground">
+              <MoreHorizontal className="w-4 h-4 shrink-0" />
+              Más
+              <ChevronDown className="w-3 h-3 opacity-50 group-hover/more:rotate-180 transition-transform" />
+            </button>
+            <div className="absolute top-full left-0 pt-2 w-56 z-50 opacity-0 translate-y-2 pointer-events-none group-hover/more:opacity-100 group-hover/more:translate-y-0 group-hover/more:pointer-events-auto transition-all duration-300">
+              <div className="bg-background/95 backdrop-blur-xl border border-border/50 rounded-2xl shadow-2xl p-2 grid gap-1">
+                {secondaryNavItems.map((item) => {
+                  const active = isActive(item.path, item.exact)
+                  return (
+                    <button
+                      key={item.path}
+                      onClick={() => navigate({ to: item.path } as any)}
+                      className={cn(
+                        'flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-bold transition-all text-left',
+                        active
+                          ? 'bg-primary/10 text-primary'
+                          : 'hover:bg-muted text-muted-foreground hover:text-foreground'
+                      )}
+                    >
+                      <item.icon className="w-4 h-4" />
+                      {item.label}
+                    </button>
+                  )
+                })}
               </div>
             </div>
-          </nav>
-        )}
+          </div>
+        </nav>
 
         {/* Action Buttons */}
         {desktopActionButtons}
       </header>
 
       {/* BARRA INFERIOR MODERNA (Mobile Only) */}
-      {flags.exp_nav_v2 ? (
-        <Sheet
-          open={activeSheetPillarId !== null}
-          onOpenChange={(open) => {
-            if (!open) setActiveSheetPillarId(null)
-          }}
-        >
-          <nav className="fixed bottom-0 left-0 right-0 z-50 h-[72px] bg-gradient-to-t from-background/95 via-background/85 to-transparent nav-blur-fade px-2 pb-safe lg:hidden transition-all duration-300 border-t border-border/10">
-            <div className="grid h-full grid-cols-5 max-w-lg mx-auto items-center">
-              {pillars.slice(0, 2).map((pillar) => {
-                const isCurrent = activePillar?.id === pillar.id
-                return (
-                  <button
-                    key={pillar.id}
-                    type="button"
-                    onClick={() => {
-                      if (pillar.path) {
-                        setActiveSheetPillarId(null)
-                        navigate({ to: pillar.path } as any)
-                      } else {
-                        setActiveSheetPillarId(pillar.id)
-                      }
-                    }}
-                    className="flex flex-col items-center justify-center relative group h-full"
-                  >
-                    <div
-                      className={cn(
-                        'p-2 rounded-xl transition-all duration-300',
-                        isCurrent
-                          ? 'text-primary scale-110'
-                          : 'text-muted-foreground/60 group-hover:text-primary'
-                      )}
-                    >
-                      <pillar.icon className={cn('w-5 h-5', isCurrent && 'stroke-[2.5px]')} />
-                    </div>
-                    <span
-                      className={cn(
-                        'text-[10px] font-bold mt-0.5',
-                        isCurrent ? 'text-primary' : 'text-muted-foreground/50'
-                      )}
-                    >
-                      {pillar.label}
-                    </span>
-                  </button>
-                )
-              })}
-
-              {mobileFabDrawer}
-
-              {pillars.slice(2, 4).map((pillar) => {
-                const isCurrent = activePillar?.id === pillar.id
-                return (
-                  <button
-                    key={pillar.id}
-                    type="button"
-                    onClick={() => setActiveSheetPillarId(pillar.id)}
-                    className="flex flex-col items-center justify-center relative group h-full"
-                  >
-                    <div
-                      className={cn(
-                        'p-2 rounded-xl transition-all duration-300',
-                        isCurrent
-                          ? 'text-primary scale-110'
-                          : 'text-muted-foreground/60 group-hover:text-primary'
-                      )}
-                    >
-                      <pillar.icon className={cn('w-5 h-5', isCurrent && 'stroke-[2.5px]')} />
-                    </div>
-                    <span
-                      className={cn(
-                        'text-[10px] font-bold mt-0.5',
-                        isCurrent ? 'text-primary' : 'text-muted-foreground/50'
-                      )}
-                    >
-                      {pillar.label}
-                    </span>
-                  </button>
-                )
-              })}
-            </div>
-          </nav>
-
-          <SheetContent
-            side="bottom"
-            className="max-h-[75vh] rounded-t-3xl border-t border-border/20 bg-background/95 backdrop-blur-3xl p-0 flex flex-col lg:hidden"
-          >
-            {mobileSheetPillar && (
-              <>
-                <SheetHeader className="p-5 border-b border-border/10 shrink-0">
-                  <SheetTitle className="text-xl font-black flex items-center justify-center gap-2.5 tracking-tight">
-                    <div className="p-2 bg-primary/10 rounded-xl">
-                      <mobileSheetPillar.icon className="w-5 h-5 text-primary" />
-                    </div>
-                    <span>{mobileSheetPillar.label}</span>
-                  </SheetTitle>
-                </SheetHeader>
-                <div className="flex-1 overflow-y-auto py-4 px-4 custom-scrollbar">
-                  <div className="grid gap-2.5">
-                    {mobileSheetPillar.items.map((item) => {
-                      const active = isActive(item.path, item.exact)
-                      return (
-                        <button
-                          key={item.path}
-                          type="button"
-                          onClick={() => {
-                            setActiveSheetPillarId(null)
-                            navigate({ to: item.path } as any)
-                          }}
-                          className={cn(
-                            'flex items-center gap-3.5 p-3.5 rounded-2xl transition-all text-left border',
-                            active
-                              ? 'bg-primary/10 text-primary border-primary/25 shadow-sm'
-                              : 'bg-card text-foreground hover:bg-primary/5 border-border/50 active:scale-[0.99]'
-                          )}
-                        >
-                          <div
-                            className={cn(
-                              'p-2.5 rounded-xl shrink-0',
-                              active ? 'bg-primary text-primary-foreground' : 'bg-muted text-muted-foreground'
-                            )}
-                          >
-                            <item.icon className="w-5 h-5" />
-                          </div>
-                          <div className="min-w-0 flex-1">
-                            <div className="text-sm font-bold leading-tight">{item.label}</div>
-                            {item.description && (
-                              <div className="text-xs text-muted-foreground mt-0.5 leading-snug">
-                                {item.description}
-                              </div>
-                            )}
-                          </div>
-                        </button>
-                      )
-                    })}
-                  </div>
-                </div>
-              </>
-            )}
-          </SheetContent>
-        </Sheet>
-      ) : (
-        <Sheet open={isMobileMenuOpen} onOpenChange={setIsMobileMenuOpen}>
+      <Sheet open={isMobileMenuOpen} onOpenChange={setIsMobileMenuOpen}>
           <nav
             className="fixed bottom-0 left-0 right-0 z-50 h-[72px] bg-gradient-to-t from-background/95 via-background/85 to-transparent nav-blur-fade px-2 pb-safe lg:hidden transition-all duration-300 border-t border-border/10"
           >
@@ -803,7 +529,6 @@ const MobileNav = () => {
             </div>
           </SheetContent>
         </Sheet>
-      )}
     </>
   )
 }

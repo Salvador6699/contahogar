@@ -27,7 +27,6 @@ import TransactionModal from "@/components/TransactionModal";
 import TransactionList from "@/components/TransactionList";
 import AccountSelector from "@/components/AccountSelector";
 import QuickAmountModal from "@/components/QuickAmountModal";
-import { VoiceButton } from "@/components/VoiceButton";
 import { format, parseISO, addMonths, subMonths } from "date-fns";
 import {
   Calendar,
@@ -52,12 +51,10 @@ import { useLoans } from "@/hooks/useLoans";
 import { useFavorites } from "@/hooks/useFavorites";
 import { HomeCompactPulse } from "@/components/HomeCompactPulse";
 import { PushPermissionBanner } from "@/components/PushPermissionBanner";
-import { useFeatureFlags } from "@/hooks/useFeatureFlags";
 
 const Index = () => {
   const navigate = useNavigate();
-  const { flags } = useFeatureFlags();
-  const isCompactHome = flags.exp_compact_home;
+  const isCompactHome = false;
 
   const { accounts, isLoading: accountsLoading } = useAccounts();
   const { transactions, addTransaction: rqAddTransaction, updateTransaction: rqUpdateTransaction, deleteTransaction: rqDeleteTransaction, isLoading: transactionsLoading } = useTransactions();
@@ -346,53 +343,6 @@ const Index = () => {
     setEditingTransaction(null);
     setTransactionType("income");
     setIsTransactionModalOpen(true);
-  };
-
-  const handleVoiceResult = async (result: { type: 'income' | 'expense' | 'transfer', accountId: string, toAccountId?: string, amount: number; description: string }) => {
-    if (result.type === 'transfer') {
-      const date = new Date().toISOString().split("T")[0];
-      const pairUuid = crypto.randomUUID();
-      
-      // Gasto en la cuenta origen
-      await rqAddTransaction({
-        id: `trf_exp_${pairUuid}`,
-        date,
-        amount: result.amount,
-        category: "Transferencia",
-        type: "expense",
-        accountId: result.accountId,
-        description: `A ${data.accounts.find(a => a.id === result.toAccountId)?.name}`
-      });
-      
-      // Ingreso en la cuenta destino
-      await rqAddTransaction({
-        id: `trf_inc_${pairUuid}`,
-        date,
-        amount: result.amount,
-        category: "Transferencia",
-        type: "income",
-        accountId: result.toAccountId!,
-        description: `De ${data.accounts.find(a => a.id === result.accountId)?.name}`
-      });
-      
-      toast.success("Transferencia guardada");
-      return;
-    }
-
-    const matchedCategory = findSimilarCategory(result.description, data.categories) || result.description;
-    
-    sessionStorage.setItem(`transactionDraft_${result.type}`, JSON.stringify({
-      amount: result.amount > 0 ? result.amount.toString() : "",
-      category: matchedCategory,
-      description: result.description,
-      accountId: result.accountId
-    }));
-    
-    if (result.type === 'income') {
-      openIncomeModal();
-    } else {
-      openExpenseModal();
-    }
   };
 
   // Determine the month key for balance calculations
@@ -965,9 +915,6 @@ const Index = () => {
           />
         )}
 
-        {/* Voice Assistant */}
-        <VoiceButton accounts={data.accounts} onResult={handleVoiceResult} />
-        
         {/* Mobile Navigation */}
       </div>
     </>
