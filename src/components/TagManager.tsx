@@ -36,6 +36,8 @@ import {
   normalizeTagKey,
   renameOrMergeTagInCloud,
   cleanupQuickExpensePrefixesInCloud,
+  buildTagAuditCleanupPlan,
+  executeTagAuditCleanupInCloud,
   TagStat,
 } from "@/lib/tags";
 import { formatCurrency } from "@/lib/calculations";
@@ -66,6 +68,15 @@ export function TagManager() {
 
   // Quick prefix cleanup state
   const [isCleaningPrefixes, setIsCleaningPrefixes] = useState(false);
+
+  // Audit cleanup dialog state
+  const [isAuditDialogOpen, setIsAuditDialogOpen] = useState(false);
+  const [isExecutingAudit, setIsExecutingAudit] = useState(false);
+
+  const auditCleanupPlan = useMemo(
+    () => buildTagAuditCleanupPlan(transactions),
+    [transactions]
+  );
 
   const quickPrefixCount = useMemo(
     () => transactions.filter((t) => hasQuickExpensePrefix(t.description)).length,
@@ -162,6 +173,20 @@ export function TagManager() {
     }
   };
 
+  const handleRunAuditCleanup = async () => {
+    setIsExecutingAudit(true);
+    try {
+      const res = await executeTagAuditCleanupInCloud(transactions);
+      await queryClient.invalidateQueries({ queryKey: ["transactions"] });
+      toast.success(`Limpieza aplicada en ${res.updated} movimientos (snapshot guardado)`);
+      setIsAuditDialogOpen(false);
+    } catch (e: any) {
+      toast.error(e?.message || "Error al aplicar la limpieza automática");
+    } finally {
+      setIsExecutingAudit(false);
+    }
+  };
+
   const frequentCount = allTagStats.filter((t) => t.count >= 2).length;
 
   return (
@@ -228,6 +253,29 @@ export function TagManager() {
             ) : (
               "Limpiar ahora"
             )}
+          </Button>
+        </div>
+      )}
+
+      {/* Automated audit cleanup banner (incongruent categories + fragmented tags) */}
+      {auditCleanupPlan.length > 0 && (
+        <div className="p-3.5 rounded-2xl bg-amber-500/10 border border-amber-500/30 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="text-xs space-y-0.5">
+            <p className="font-bold text-foreground flex items-center gap-1.5">
+              <Sparkles className="w-4 h-4 text-amber-600 dark:text-amber-400" />
+              {auditCleanupPlan.length} ajustes sugeridos de categorías y etiquetas
+            </p>
+            <p className="text-muted-foreground">
+              Corrige movimientos incongruentes (ej. Peluquería, McDonald's, Almuerzo Yasmina) y unifica etiquetas fragmentadas (#Almuerzo, #Café, #McDonald's, #Ropa trabajo) con snapshot previo.
+            </p>
+          </div>
+          <Button
+            size="sm"
+            variant="secondary"
+            onClick={() => setIsAuditDialogOpen(true)}
+            className="rounded-xl shrink-0 gap-1.5"
+          >
+            Revisar y aplicar ({auditCleanupPlan.length})
           </Button>
         </div>
       )}
@@ -454,6 +502,62 @@ export function TagManager() {
               />
             )}
           </div>
+        </DialogContent>
+      </Dialog>
+
+      {/* Dialog: Vista previa de limpieza automática de etiquetas/categorías */}
+      <Dialog open={isAuditDialogOpen} onOpenChange={(o) => !isExecutingAudit && setIsAuditDialogOpen(o)}>
+        <DialogContent className="sm:max-w-2xl max-h-[85vh] flex flex-col">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Sparkles className="w-5 h-5 text-primary" />
+              Limpieza automática de categorías y etiquetas ({auditCleanupPlan.length})
+            </DialogTitle>
+            <DialogDescription>
+              Antes de aplicar estos cambios se guardará automáticamente un snapshot de seguridad en la nube. Los importes y saldos bancarios no cambian.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="flex-1 overflow-y-auto pr-1 custom-scrollbar divide-y divide-border/40 text-xs">
+            {auditCleanupPlan.map((item) => (
+              <div key={item.tx.id} className="py-2.5 space-y-1">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-bold text-foreground">
+                    {item.tx.date} · {formatCurrency(item.tx.amount)}
+                  </span>
+                  <span className="text-[11px] text-muted-foreground">{item.reason}</span>
+                </div>
+                <div className="flex flex-wrap items-center gap-2 text-[11px]">
+                  {item.newCategory !== item.tx.category && (
+                    <span>
+                      Cat: <span className="line-through text-muted-foreground">{item.tx.category}</span> →{" "}
+                      <strong className="text-primary">{item.newCategory}</strong>
+                    </span>
+                  )}
+                  <span>
+                    Etiq: <span className="line-through text-muted-foreground">"{item.tx.description}"</span> →{" "}
+                    <strong className="text-foreground">
+                      {item.newTags.length > 0 ? item.newTags.map((t) => `#${t}`).join(" ") : "(vacío)"}
+                    </strong>
+                  </span>
+                </div>
+              </div>
+            ))}
+          </div>
+          <DialogFooter>
+            <Button variant="outline" disabled={isExecutingAudit} onClick={() => setIsAuditDialogOpen(false)}>
+              Cancelar
+            </Button>
+            <Button disabled={isExecutingAudit} onClick={handleRunAuditCleanup} className="gap-1.5">
+              {isExecutingAudit ? (
+                <>
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                  Aplicando...
+                </>
+              ) : (
+                "Crear Snapshot y Aplicar"
+              )}
+            </Button>
+          </DialogFooter>
         </DialogContent>
       </Dialog>
 

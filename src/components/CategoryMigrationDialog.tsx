@@ -85,6 +85,7 @@ export function CategoryMigrationDialog({
         queryClient.invalidateQueries({ queryKey: ["budgets"] }),
         queryClient.invalidateQueries({ queryKey: ["favorites"] }),
         queryClient.invalidateQueries({ queryKey: ["recurring_rules"] }),
+        queryClient.invalidateQueries({ queryKey: ["loans"] }),
         queryClient.invalidateQueries({ queryKey: ["goals"] }),
       ]);
       if (execResult.allBalancesMatch) {
@@ -152,14 +153,18 @@ export function CategoryMigrationDialog({
               </div>
             </div>
 
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center">
+            <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 text-center">
               <div className="p-3 rounded-xl bg-muted/40 border border-border/50">
                 <p className="text-xl font-black text-primary">{result.groupsCreated}</p>
                 <p className="text-[11px] text-muted-foreground">Grupos creados</p>
               </div>
               <div className="p-3 rounded-xl bg-muted/40 border border-border/50">
                 <p className="text-xl font-black text-primary">{result.categoriesUpdated}</p>
-                <p className="text-[11px] text-muted-foreground">Subcategorías clasificadas</p>
+                <p className="text-[11px] text-muted-foreground">Subcats clasificadas</p>
+              </div>
+              <div className="p-3 rounded-xl bg-muted/40 border border-border/50">
+                <p className="text-xl font-black text-primary">{result.reassignmentsApplied}</p>
+                <p className="text-[11px] text-muted-foreground">Reasignaciones</p>
               </div>
               <div className="p-3 rounded-xl bg-muted/40 border border-border/50">
                 <p className="text-xl font-black text-primary">{result.devengosNetted}</p>
@@ -303,6 +308,45 @@ export function CategoryMigrationDialog({
                         <li key={s.tx.id}>
                           {s.tx.date} · {formatCurrency(s.tx.amount)} ({s.tx.category}) →{" "}
                           <strong className="text-foreground">{s.targetCategory}</strong>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+                {/* 5. Separación de Seguros, IBI/Circulación y Regalos */}
+                {plan.categoryReassignments.length > 0 && (
+                  <div className="p-3.5 rounded-xl border border-border/60 bg-card/50 space-y-2">
+                    <div className="flex items-center justify-between font-bold text-sm">
+                      <span className="flex items-center gap-2">
+                        <FolderTree className="w-4 h-4 text-primary" />
+                        Separación de Seguros, Impuestos (Hogar vs. Coche) y Regalos
+                      </span>
+                      <Badge variant="secondary">{plan.categoryReassignments.length} elementos</Badge>
+                    </div>
+                    <p className="text-muted-foreground">
+                      Actualiza transacciones (pasadas y futuras), reglas fijas y fraccionamientos para no mezclar coche con vivienda ni regalos con imprevistos:
+                    </p>
+                    <ul className="space-y-1 text-muted-foreground list-disc pl-4">
+                      {Array.from(
+                        plan.categoryReassignments.reduce((acc, item) => {
+                          const key = `${item.targetGroup} → ${item.targetCategory}`;
+                          const entry = acc.get(key) || { tx: 0, rule: 0, loan: 0 };
+                          if (item.table === "transactions") entry.tx++;
+                          else if (item.table === "recurring_rules") entry.rule++;
+                          else entry.loan++;
+                          acc.set(key, entry);
+                          return acc;
+                        }, new Map<string, { tx: number; rule: number; loan: number }>())
+                      ).map(([dest, counts]) => (
+                        <li key={dest}>
+                          <strong className="text-foreground">{dest}</strong>:{" "}
+                          {[
+                            counts.tx > 0 ? `${counts.tx} mov(s)` : null,
+                            counts.rule > 0 ? `${counts.rule} regla(s) fija(s)` : null,
+                            counts.loan > 0 ? `${counts.loan} fraccionamiento(s)` : null,
+                          ]
+                            .filter(Boolean)
+                            .join(", ")}
                         </li>
                       ))}
                     </ul>

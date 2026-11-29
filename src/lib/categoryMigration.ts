@@ -54,9 +54,9 @@ export const SUBCATEGORY_RULES: SubcategoryRule[] = [
   { matchNorms: ["luz"], groupName: "Vivienda", kind: "expense", nature: "essential" },
   { matchNorms: ["agua"], groupName: "Vivienda", kind: "expense", nature: "essential" },
   { matchNorms: ["telefonia e internet", "telefonía e internet"], groupName: "Vivienda", kind: "expense", nature: "essential" },
-  { matchNorms: ["ayto de alzira (contribución)", "ayto de alzira (contribucion)"], groupName: "Vivienda", kind: "expense", nature: "essential" },
+  { matchNorms: ["ibi hogar", "impuestos hogar"], canonicalName: "IBI Hogar", groupName: "Vivienda", kind: "expense", nature: "essential", icon: "Landmark", color: "#2563eb" },
   { matchNorms: ["tributos basura"], groupName: "Vivienda", kind: "expense", nature: "essential" },
-  { matchNorms: ["seguros"], groupName: "Vivienda", kind: "expense", nature: "essential" },
+  { matchNorms: ["seguro hogar"], canonicalName: "Seguro hogar", groupName: "Vivienda", kind: "expense", nature: "essential", icon: "ShieldCheck", color: "#2563eb" },
   { matchNorms: ["menaje"], groupName: "Vivienda", kind: "expense", nature: "essential" },
 
   // 2. Alimentación
@@ -65,6 +65,8 @@ export const SUBCATEGORY_RULES: SubcategoryRule[] = [
   // 3. Transporte
   { matchNorms: ["gasoleo", "gasóleo"], groupName: "Transporte", kind: "expense", nature: "essential" },
   { matchNorms: ["mantenimiento coche"], canonicalName: "Mantenimiento coche", groupName: "Transporte", kind: "expense", nature: "essential" },
+  { matchNorms: ["seguro coche"], canonicalName: "Seguro coche", groupName: "Transporte", kind: "expense", nature: "essential", icon: "ShieldCheck", color: "#0284c7" },
+  { matchNorms: ["impuesto circulación", "impuesto circulacion"], canonicalName: "Impuesto circulación", groupName: "Transporte", kind: "expense", nature: "essential", icon: "Car", color: "#0284c7" },
   { matchNorms: ["transporte  vari", "transporte vari"], canonicalName: "Transporte Vari", groupName: "Transporte", kind: "expense", nature: "essential" },
 
   // 4. Salud
@@ -95,6 +97,7 @@ export const SUBCATEGORY_RULES: SubcategoryRule[] = [
   { matchNorms: ["cuidado personal"], groupName: "Estilo de vida y Ocio", kind: "expense", nature: "discretionary" },
   { matchNorms: ["hobby"], canonicalName: "Hobby", groupName: "Estilo de vida y Ocio", kind: "expense", nature: "discretionary" },
   { matchNorms: ["lotería", "loteria"], canonicalName: "Lotería", groupName: "Estilo de vida y Ocio", kind: "expense", nature: "discretionary" },
+  { matchNorms: ["regalos"], canonicalName: "Regalos", groupName: "Estilo de vida y Ocio", kind: "expense", nature: "discretionary", icon: "Gift", color: "#e11d48" },
 
   // 9. Financiero y Extraordinarios
   { matchNorms: ["devolución préstamo", "devolucion prestamo"], canonicalName: "Devolución Préstamo", groupName: "Financiero y Extraordinarios", kind: "expense", nature: "debt" },
@@ -139,11 +142,23 @@ export interface UnmatchedTransferItem {
   accountName: string;
 }
 
+export interface CategoryReassignmentItem {
+  id: string;
+  table: "transactions" | "recurring_rules" | "loans";
+  date?: string;
+  amount?: number;
+  label: string;
+  sourceCategory: string;
+  targetCategory: string;
+  targetGroup: string;
+}
+
 export interface MigrationPlan {
   groupsToCreate: GroupBlueprint[];
   duplicateCleanups: DuplicateCleanupItem[];
   devengoPairs: DevengoNettingPair[];
   financingSplits: FinancingSplitItem[];
+  categoryReassignments: CategoryReassignmentItem[];
   categoriesToClassifyCount: number;
   unmatchedTransfers: UnmatchedTransferItem[];
   hasPendingWork: boolean;
@@ -164,6 +179,7 @@ export interface MigrationExecutionResult {
   duplicatesMerged: number;
   devengosNetted: number;
   financingTransactionsMoved: number;
+  reassignmentsApplied: number;
   balanceChecks: AccountBalanceCheck[];
   allBalancesMatch: boolean;
 }
@@ -295,6 +311,121 @@ export const buildMigrationPlan = (data: FinanceData): MigrationPlan => {
     }
   }
 
+  // 3B. Detect mixed-category splits: Seguros (Hogar vs Coche), Ayto Alzira (IBI vs Circulación), y Regalos en Varios/Imprevistos
+  const categoryReassignments: CategoryReassignmentItem[] = [];
+  const normText = (s?: string | null) =>
+    (s || "")
+      .toLowerCase()
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "");
+
+  const classifySeguros = (text: string) =>
+    text.includes("coche")
+      ? { targetCategory: "Seguro coche", targetGroup: "Transporte" }
+      : { targetCategory: "Seguro hogar", targetGroup: "Vivienda" };
+
+  const classifyAytoAlzira = (text: string, amount?: number) => {
+    const isCarTax =
+      text.includes("coche") ||
+      text.includes("circulac") ||
+      (amount !== undefined && Math.abs(amount - 53.73) < 0.05);
+    return isCarTax
+      ? { targetCategory: "Impuesto circulación", targetGroup: "Transporte" }
+      : { targetCategory: "IBI Hogar", targetGroup: "Vivienda" };
+  };
+
+  const isGiftDescription = (text: string) =>
+    text.includes("regalo") || text.includes("cumplean");
+
+  for (const tx of data.transactions) {
+    const catNorm = normalizeCategoryName(tx.category);
+    const descNorm = normText(tx.description);
+    if (catNorm === "seguros") {
+      const target = classifySeguros(descNorm);
+      categoryReassignments.push({
+        id: tx.id,
+        table: "transactions",
+        date: tx.date,
+        amount: tx.amount,
+        label: tx.description?.trim() || tx.category,
+        sourceCategory: tx.category,
+        ...target,
+      });
+    } else if (
+      catNorm === "ayto de alzira (contribución)" ||
+      catNorm === "ayto de alzira (contribucion)"
+    ) {
+      const target = classifyAytoAlzira(descNorm, tx.amount);
+      categoryReassignments.push({
+        id: tx.id,
+        table: "transactions",
+        date: tx.date,
+        amount: tx.amount,
+        label: tx.description?.trim() || tx.category,
+        sourceCategory: tx.category,
+        ...target,
+      });
+    } else if (catNorm === "varios/imprevistos" && isGiftDescription(descNorm)) {
+      categoryReassignments.push({
+        id: tx.id,
+        table: "transactions",
+        date: tx.date,
+        amount: tx.amount,
+        label: tx.description?.trim() || tx.category,
+        sourceCategory: tx.category,
+        targetCategory: "Regalos",
+        targetGroup: "Estilo de vida y Ocio",
+      });
+    }
+  }
+
+  for (const rule of data.recurringRules || []) {
+    const catNorm = normalizeCategoryName(rule.category);
+    const nameNorm = normText(rule.name);
+    if (catNorm === "seguros") {
+      const target = classifySeguros(nameNorm);
+      categoryReassignments.push({
+        id: rule.id,
+        table: "recurring_rules",
+        amount: rule.amount,
+        label: `Regla fija: ${rule.name}`,
+        sourceCategory: rule.category,
+        ...target,
+      });
+    } else if (
+      catNorm === "ayto de alzira (contribución)" ||
+      catNorm === "ayto de alzira (contribucion)"
+    ) {
+      const target = classifyAytoAlzira(nameNorm, rule.amount);
+      categoryReassignments.push({
+        id: rule.id,
+        table: "recurring_rules",
+        amount: rule.amount,
+        label: `Regla fija: ${rule.name}`,
+        sourceCategory: rule.category,
+        ...target,
+      });
+    }
+  }
+
+  for (const loan of data.loans || []) {
+    const origCat = loan.originalTransactionData?.category;
+    if (!origCat) continue;
+    const catNorm = normalizeCategoryName(origCat);
+    const nameNorm = normText(loan.name);
+    if (catNorm === "seguros") {
+      const target = classifySeguros(nameNorm);
+      categoryReassignments.push({
+        id: loan.id,
+        table: "loans",
+        amount: loan.amount,
+        label: `Fraccionamiento: ${loan.name}`,
+        sourceCategory: origCat,
+        ...target,
+      });
+    }
+  }
+
   // 4. Count categories that still need group/kind/nature assignment
   let categoriesToClassifyCount = 0;
   for (const cat of data.categories.filter((c) => !c.isGroup)) {
@@ -344,6 +475,7 @@ export const buildMigrationPlan = (data: FinanceData): MigrationPlan => {
     duplicateCleanups.length > 0 ||
     devengoPairs.length > 0 ||
     financingSplits.length > 0 ||
+    categoryReassignments.length > 0 ||
     categoriesToClassifyCount > 0;
 
   return {
@@ -351,6 +483,7 @@ export const buildMigrationPlan = (data: FinanceData): MigrationPlan => {
     duplicateCleanups,
     devengoPairs,
     financingSplits,
+    categoryReassignments,
     categoriesToClassifyCount,
     unmatchedTransfers,
     hasPendingWork,
@@ -378,6 +511,7 @@ export const executeMigrationPlan = async (): Promise<MigrationExecutionResult> 
   let duplicatesMerged = 0;
   let devengosNetted = 0;
   let financingTransactionsMoved = 0;
+  let reassignmentsApplied = 0;
 
   // 1. Crear Grupos padre (Nivel 1)
   const groupIdByNorm = new Map<string, string>();
@@ -463,6 +597,58 @@ export const executeMigrationPlan = async (): Promise<MigrationExecutionResult> 
   }
   if (plan.duplicateCleanups.some((d) => d.targetName === "Comisiones bancarias")) {
     await ensureSubcategory("Comisiones bancarias", "Financiero y Extraordinarios", "expense", "debt", "Landmark", "#7c3aed");
+  }
+
+  // Asegurar subcategorías destino para separaciones (Seguros, IBI/Circulación, Regalos)
+  const targetSubcatSpecs: Record<
+    string,
+    { group: string; kind: CategoryKind; nature: CategoryNature; icon: string; color: string }
+  > = {
+    "Seguro hogar": { group: "Vivienda", kind: "expense", nature: "essential", icon: "ShieldCheck", color: "#2563eb" },
+    "Seguro coche": { group: "Transporte", kind: "expense", nature: "essential", icon: "ShieldCheck", color: "#0284c7" },
+    "IBI Hogar": { group: "Vivienda", kind: "expense", nature: "essential", icon: "Landmark", color: "#2563eb" },
+    "Impuesto circulación": { group: "Transporte", kind: "expense", nature: "essential", icon: "Car", color: "#0284c7" },
+    "Regalos": { group: "Estilo de vida y Ocio", kind: "expense", nature: "discretionary", icon: "Gift", color: "#e11d48" },
+  };
+  const neededTargetSubcats = new Set(plan.categoryReassignments.map((r) => r.targetCategory));
+  for (const subName of neededTargetSubcats) {
+    const spec = targetSubcatSpecs[subName];
+    if (spec) {
+      await ensureSubcategory(subName, spec.group, spec.kind, spec.nature, spec.icon, spec.color);
+    }
+  }
+
+  // 3B. Aplicar reasignaciones en transactions, recurring_rules y loans
+  for (const item of plan.categoryReassignments) {
+    if (item.table === "transactions") {
+      const { error } = await supabase
+        .from("transactions")
+        .update({ category: item.targetCategory })
+        .eq("id", item.id);
+      if (error) throw new Error(`Error reasignando transacción a ${item.targetCategory}: ${error.message}`);
+      reassignmentsApplied++;
+    } else if (item.table === "recurring_rules") {
+      const { error } = await supabase
+        .from("recurring_rules")
+        .update({ category: item.targetCategory })
+        .eq("id", item.id);
+      if (error) throw new Error(`Error reasignando regla fija a ${item.targetCategory}: ${error.message}`);
+      reassignmentsApplied++;
+    } else if (item.table === "loans") {
+      const loanObj = (beforeData.loans || []).find((l) => l.id === item.id);
+      if (loanObj?.originalTransactionData) {
+        const updatedOrig = {
+          ...loanObj.originalTransactionData,
+          category: item.targetCategory,
+        };
+        const { error } = await supabase
+          .from("loans")
+          .update({ originalTransactionData: updatedOrig })
+          .eq("id", item.id);
+        if (error) throw new Error(`Error reasignando préstamo a ${item.targetCategory}: ${error.message}`);
+        reassignmentsApplied++;
+      }
+    }
   }
 
   // 3. Ejecutar splits de Financiación / Préstamos en transacciones
@@ -554,14 +740,22 @@ export const executeMigrationPlan = async (): Promise<MigrationExecutionResult> 
     if (cat.isGroup) continue;
     const norm = normalizeCategoryName(cat.name);
 
-    // Eliminar categorías obsoletas si ya no tienen transacciones (Devengos nomina, Prestamo Tarjeta, Ingresos)
-    if (["devengos nomina", "prestamo tarjeta", "ingresos"].includes(norm)) {
-      const { data: remaining } = await supabase
-        .from("transactions")
-        .select("id")
-        .eq("category", cat.name)
-        .limit(1);
-      if (!remaining || remaining.length === 0) {
+    // Eliminar categorías obsoletas si ya no tienen transacciones ni reglas (Devengos nomina, Prestamo Tarjeta, Ingresos, seguros, Ayto de Alzira)
+    if (
+      [
+        "devengos nomina",
+        "prestamo tarjeta",
+        "ingresos",
+        "seguros",
+        "ayto de alzira (contribución)",
+        "ayto de alzira (contribucion)",
+      ].includes(norm)
+    ) {
+      const [{ data: remainingTx }, { data: remainingRules }] = await Promise.all([
+        supabase.from("transactions").select("id").eq("category", cat.name).limit(1),
+        supabase.from("recurring_rules").select("id").eq("category", cat.name).limit(1),
+      ]);
+      if ((!remainingTx || remainingTx.length === 0) && (!remainingRules || remainingRules.length === 0)) {
         await supabase.from("categories").delete().eq("id", cat.id);
         continue;
       }
@@ -624,6 +818,7 @@ export const executeMigrationPlan = async (): Promise<MigrationExecutionResult> 
     duplicatesMerged,
     devengosNetted,
     financingTransactionsMoved,
+    reassignmentsApplied,
     balanceChecks,
     allBalancesMatch,
   };
