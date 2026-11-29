@@ -66,6 +66,7 @@ const MobileNav = () => {
 
   const [openDesktopPillar, setOpenDesktopPillar] = useState<NavPillar['id'] | null>(null)
   const [activeSheetPillarId, setActiveSheetPillarId] = useState<NavPillar['id'] | null>(null)
+  const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false)
 
   const pillars = useMemo(
     () => getNavPillars(flags.exp_cashflow_lab),
@@ -79,6 +80,7 @@ const MobileNav = () => {
   useEffect(() => {
     setOpenDesktopPillar(null)
     setActiveSheetPillarId(null)
+    setIsMobileMenuOpen(false)
   }, [location.pathname])
 
   useEffect(() => {
@@ -146,16 +148,18 @@ const MobileNav = () => {
 
   const { title, icon } = getPageDetails()
 
-  const primaryNavPaths = ['/', '/presupuestos', '/comparativa', '/historial']
-  const primaryNavItems = allDrawerNavItems.filter((item) => primaryNavPaths.includes(item.path))
+  const primaryNavPaths = ['/', '/presupuestos', '/comparativa', '/buscar']
+  const primaryNavItems = primaryNavPaths
+    .map((p) => allDrawerNavItems.find((item) => item.path === p))
+    .filter((item): item is NavItem => Boolean(item))
   const secondaryNavItems = allDrawerNavItems.filter((item) => !primaryNavPaths.includes(item.path))
 
   const desktopActionButtons = (
-    <div className="flex items-center gap-3">
+    <div className="flex items-center gap-1.5 xl:gap-3 shrink-0">
       {favorites.length > 0 && (
         <div className="relative group/quick">
-          <button className="flex items-center gap-2 bg-primary/10 hover:bg-primary/20 text-primary px-4 py-2.5 rounded-xl font-bold transition-all duration-300 text-sm shadow-sm">
-            <Zap className="w-5 h-5 stroke-[2.5px]" /> Rápidos
+          <button className="flex items-center gap-1.5 xl:gap-2 bg-primary/10 hover:bg-primary/20 text-primary px-3 xl:px-4 py-2 xl:py-2.5 rounded-xl font-bold transition-all duration-300 text-xs xl:text-sm shadow-sm whitespace-nowrap">
+            <Zap className="w-4 h-4 xl:w-5 xl:h-5 stroke-[2.5px] shrink-0" /> Rápidos
           </button>
           <div className="absolute top-full right-0 pt-2 w-64 z-50 opacity-0 translate-y-2 pointer-events-none group-hover/quick:opacity-100 group-hover/quick:translate-y-0 group-hover/quick:pointer-events-auto transition-all duration-300">
             <div className="bg-background/95 backdrop-blur-xl border border-border/50 rounded-2xl shadow-2xl p-2 grid gap-1 max-h-[400px] overflow-y-auto custom-scrollbar">
@@ -199,15 +203,15 @@ const MobileNav = () => {
       )}
       <button
         onClick={() => navigate({ to: '/' as any, search: { action: 'add-income' } as any })}
-        className="flex items-center gap-2 bg-income/10 hover:bg-income hover:text-white text-income px-5 py-2.5 rounded-xl font-bold transition-all duration-300 text-sm shadow-sm active:scale-95"
+        className="flex items-center gap-1.5 xl:gap-2 bg-income/10 hover:bg-income hover:text-white text-income px-3 xl:px-5 py-2 xl:py-2.5 rounded-xl font-bold transition-all duration-300 text-xs xl:text-sm shadow-sm active:scale-95 whitespace-nowrap"
       >
-        <ArrowUpCircle className="w-5 h-5 stroke-[2.5px]" /> Ingreso
+        <ArrowUpCircle className="w-4 h-4 xl:w-5 xl:h-5 stroke-[2.5px] shrink-0" /> Ingreso
       </button>
       <button
         onClick={() => navigate({ to: '/' as any, search: { action: 'add-expense' } as any })}
-        className="flex items-center gap-2 bg-expense/10 hover:bg-expense hover:text-white text-expense px-5 py-2.5 rounded-xl font-bold transition-all duration-300 text-sm shadow-sm active:scale-95"
+        className="flex items-center gap-1.5 xl:gap-2 bg-expense/10 hover:bg-expense hover:text-white text-expense px-3 xl:px-5 py-2 xl:py-2.5 rounded-xl font-bold transition-all duration-300 text-xs xl:text-sm shadow-sm active:scale-95 whitespace-nowrap"
       >
-        <ArrowDownCircle className="w-5 h-5 stroke-[2.5px]" /> Gasto
+        <ArrowDownCircle className="w-4 h-4 xl:w-5 xl:h-5 stroke-[2.5px] shrink-0" /> Gasto
       </button>
     </div>
   )
@@ -323,17 +327,28 @@ const MobileNav = () => {
             {title}
           </h2>
         </div>
+        {!flags.exp_nav_v2 && (
+          <button
+            type="button"
+            onClick={() => setIsMobileMenuOpen(true)}
+            aria-label="Abrir menú"
+            className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-muted/60 hover:bg-muted text-foreground/80 text-xs font-bold transition-colors active:scale-95"
+          >
+            <Menu className="w-4 h-4" />
+            <span>Menú</span>
+          </button>
+        )}
       </header>
 
       {/* DESKTOP TOP NAVIGATION (Hidden on mobile) */}
-      <header className="hidden lg:flex fixed top-0 left-0 right-0 z-50 h-20 bg-background/95 backdrop-blur-xl border-b border-border/10 items-center justify-between px-8 transition-all duration-300">
+      <header className="hidden lg:flex fixed top-0 left-0 right-0 z-50 h-20 bg-background/95 backdrop-blur-xl border-b border-border/10 items-center justify-between gap-3 xl:gap-6 px-4 xl:px-8 transition-all duration-300">
         {/* Logo */}
         <div
-          className="flex items-center gap-3 cursor-pointer"
+          className="flex items-center gap-2 xl:gap-3 cursor-pointer shrink-0"
           onClick={() => navigate({ to: '/' } as any)}
         >
-          <img src="/logo.png" alt="ContaHogar" className="w-8 h-8 drop-shadow-md" />
-          <span className="font-outfit font-black text-xl tracking-tight bg-clip-text text-transparent bg-gradient-to-r from-primary to-primary/60">
+          <img src="/logo.png" alt="ContaHogar" className="w-7 h-7 xl:w-8 xl:h-8 drop-shadow-md shrink-0" />
+          <span className="font-outfit font-black text-lg xl:text-xl tracking-tight whitespace-nowrap bg-clip-text text-transparent bg-gradient-to-r from-primary to-primary/60">
             ContaHogar
           </span>
         </div>
@@ -362,7 +377,7 @@ const MobileNav = () => {
                       navigate({ to: pillar.path } as any)
                     }}
                     className={cn(
-                      'relative z-50 px-4 py-2.5 rounded-xl font-bold transition-all duration-300 flex items-center gap-2 text-sm',
+                      'relative z-50 px-2.5 xl:px-4 py-2 xl:py-2.5 rounded-xl font-bold transition-all duration-300 flex items-center gap-1.5 xl:gap-2 text-xs xl:text-sm whitespace-nowrap shrink-0',
                       isCurrentPillar
                         ? 'bg-primary text-primary-foreground shadow-md'
                         : 'text-muted-foreground hover:bg-muted hover:text-foreground'
@@ -383,7 +398,7 @@ const MobileNav = () => {
                       setOpenDesktopPillar((prev) => (prev === pillar.id ? null : pillar.id))
                     }
                     className={cn(
-                      'px-4 py-2.5 rounded-xl font-bold transition-all duration-300 flex items-center gap-2 text-sm',
+                      'px-2.5 xl:px-4 py-2 xl:py-2.5 rounded-xl font-bold transition-all duration-300 flex items-center gap-1.5 xl:gap-2 text-xs xl:text-sm whitespace-nowrap shrink-0',
                       isCurrentPillar
                         ? 'bg-primary text-primary-foreground shadow-md'
                         : isOpen
@@ -440,7 +455,7 @@ const MobileNav = () => {
             })}
           </nav>
         ) : (
-          <nav className="flex items-center gap-1.5">
+          <nav className="flex items-center gap-1 xl:gap-1.5 min-w-0">
             {primaryNavItems.map((item) => {
               const active = isActive(item.path, item.exact)
               return (
@@ -448,22 +463,22 @@ const MobileNav = () => {
                   key={item.path}
                   onClick={() => navigate({ to: item.path } as any)}
                   className={cn(
-                    'px-4 py-2.5 rounded-xl font-bold transition-all duration-300 flex items-center gap-2 text-sm',
+                    'px-2.5 xl:px-4 py-2 xl:py-2.5 rounded-xl font-bold transition-all duration-300 flex items-center gap-1.5 xl:gap-2 text-xs xl:text-sm whitespace-nowrap shrink-0',
                     active
                       ? 'bg-primary text-primary-foreground shadow-md'
                       : 'text-muted-foreground hover:bg-muted hover:text-foreground'
                   )}
                 >
-                  <item.icon className="w-4 h-4" />
+                  <item.icon className="w-4 h-4 shrink-0" />
                   {item.label}
                 </button>
               )
             })}
 
             {/* Desktop "Más" Dropdown */}
-            <div className="relative group/more">
-              <button className="px-4 py-2.5 rounded-xl font-bold transition-all duration-300 flex items-center gap-2 text-sm text-muted-foreground hover:bg-muted hover:text-foreground">
-                <MoreHorizontal className="w-4 h-4" />
+            <div className="relative group/more shrink-0">
+              <button className="px-2.5 xl:px-4 py-2 xl:py-2.5 rounded-xl font-bold transition-all duration-300 flex items-center gap-1.5 xl:gap-2 text-xs xl:text-sm whitespace-nowrap text-muted-foreground hover:bg-muted hover:text-foreground">
+                <MoreHorizontal className="w-4 h-4 shrink-0" />
                 Más
                 <ChevronDown className="w-3 h-3 opacity-50 group-hover/more:rotate-180 transition-transform" />
               </button>
@@ -639,7 +654,7 @@ const MobileNav = () => {
           </SheetContent>
         </Sheet>
       ) : (
-        <Sheet>
+        <Sheet open={isMobileMenuOpen} onOpenChange={setIsMobileMenuOpen}>
           <nav
             className="fixed bottom-0 left-0 right-0 z-50 h-[72px] bg-gradient-to-t from-background/95 via-background/85 to-transparent nav-blur-fade px-2 pb-safe lg:hidden transition-all duration-300 border-t border-border/10"
           >
@@ -721,14 +736,29 @@ const MobileNav = () => {
                 </span>
               </button>
 
-              <SheetTrigger asChild>
-                <button className="flex flex-col items-center justify-center relative group h-full">
-                  <div className="p-2 rounded-xl text-muted-foreground/60 group-hover:text-primary transition-all duration-500 relative">
-                    <Menu className="w-5 h-5" />
-                  </div>
-                  <span className="text-[10px] font-bold mt-0.5 text-muted-foreground/50">Menú</span>
-                </button>
-              </SheetTrigger>
+              <button
+                onClick={() => navigate({ to: '/buscar' } as any)}
+                className="flex flex-col items-center justify-center relative group h-full"
+              >
+                <div
+                  className={cn(
+                    'p-2 rounded-xl transition-all duration-500',
+                    isActive('/buscar')
+                      ? 'text-primary scale-110'
+                      : 'text-muted-foreground/60 group-hover:text-primary'
+                  )}
+                >
+                  <SearchIcon className={cn('w-5 h-5', isActive('/buscar') && 'stroke-[2.5px]')} />
+                </div>
+                <span
+                  className={cn(
+                    'text-[10px] font-bold mt-0.5',
+                    isActive('/buscar') ? 'text-primary' : 'text-muted-foreground/50'
+                  )}
+                >
+                  Buscar
+                </span>
+              </button>
             </div>
           </nav>
 
