@@ -126,6 +126,7 @@ const MobileNav = () => {
     .map((p) => allDrawerNavItems.find((item) => item.path === p))
     .filter((item): item is NavItem => Boolean(item))
   const secondaryNavItems = allDrawerNavItems.filter((item) => !primaryNavPaths.includes(item.path))
+  const isSecondaryRouteActive = secondaryNavItems.some((item) => isActive(item.path, item.exact))
 
   const desktopActionButtons = (
     <div className="flex items-center gap-1.5 xl:gap-3 shrink-0">
@@ -300,12 +301,17 @@ const MobileNav = () => {
         </div>
         <button
           type="button"
-          onClick={() => setIsMobileMenuOpen(true)}
-          aria-label="Abrir menú"
-          className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-muted/60 hover:bg-muted text-foreground/80 text-xs font-bold transition-colors active:scale-95"
+          onClick={() => navigate({ to: '/buscar' } as any)}
+          aria-label="Buscar"
+          className={cn(
+            'flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-bold transition-colors active:scale-95',
+            isActive('/buscar')
+              ? 'bg-primary text-primary-foreground shadow-sm'
+              : 'bg-muted/60 hover:bg-muted text-foreground/80'
+          )}
         >
-          <Menu className="w-4 h-4" />
-          <span>Menú</span>
+          <SearchIcon className="w-4 h-4" />
+          <span>Buscar</span>
         </button>
       </header>
 
@@ -463,26 +469,35 @@ const MobileNav = () => {
               </button>
 
               <button
-                onClick={() => navigate({ to: '/buscar' } as any)}
+                type="button"
+                onClick={() => setIsMobileMenuOpen(true)}
+                aria-label="Abrir menú"
                 className="flex flex-col items-center justify-center relative group h-full"
               >
                 <div
                   className={cn(
                     'p-2 rounded-xl transition-all duration-500',
-                    isActive('/buscar')
+                    isMobileMenuOpen || isSecondaryRouteActive
                       ? 'text-primary scale-110'
                       : 'text-muted-foreground/60 group-hover:text-primary'
                   )}
                 >
-                  <SearchIcon className={cn('w-5 h-5', isActive('/buscar') && 'stroke-[2.5px]')} />
+                  <Menu
+                    className={cn(
+                      'w-5 h-5',
+                      (isMobileMenuOpen || isSecondaryRouteActive) && 'stroke-[2.5px]'
+                    )}
+                  />
                 </div>
                 <span
                   className={cn(
                     'text-[10px] font-bold mt-0.5',
-                    isActive('/buscar') ? 'text-primary' : 'text-muted-foreground/50'
+                    isMobileMenuOpen || isSecondaryRouteActive
+                      ? 'text-primary'
+                      : 'text-muted-foreground/50'
                   )}
                 >
-                  Buscar
+                  Menú
                 </span>
               </button>
             </div>
