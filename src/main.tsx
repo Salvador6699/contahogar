@@ -7,6 +7,31 @@ import { routeTree } from './routeTree.gen'
 import './index.css'
 import { registerSW } from 'virtual:pwa-register'
 
+// Auto-recover once when a freshly deployed Vercel build invalidates old lazy-loaded chunks
+const reloadForChunkError = () => {
+  const key = 'contahogar_chunk_reload_at'
+  const lastReload = Number(sessionStorage.getItem(key) || '0')
+  if (Date.now() - lastReload < 15_000) return
+  sessionStorage.setItem(key, String(Date.now()))
+  window.location.reload()
+}
+
+window.addEventListener('vite:preloadError', (event) => {
+  event.preventDefault()
+  reloadForChunkError()
+})
+
+window.addEventListener('unhandledrejection', (event) => {
+  const msg = String((event.reason as any)?.message || event.reason || '')
+  if (
+    msg.includes('Failed to fetch dynamically imported module') ||
+    msg.includes('Importing a module script failed')
+  ) {
+    event.preventDefault()
+    reloadForChunkError()
+  }
+})
+
 if ('serviceWorker' in navigator) {
   const hadController = Boolean(navigator.serviceWorker.controller)
   let isRefreshing = false
